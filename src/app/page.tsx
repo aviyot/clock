@@ -104,6 +104,7 @@ export default function ClockPage() {
   }
 
   function changeFontSize(amount: number) {
+    showSettings();
     const nextSize = fontSize + amount;
     setFontSize(nextSize);
     try {

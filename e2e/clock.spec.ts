@@ -31,6 +31,20 @@ test('saves font size and hides and restores the controls', async ({ page }) => 
   await expect(increase).toBeVisible();
 });
 
+test('restarts the hide timer after each font size change', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+
+  const increase = page.getByRole('button', { name: 'Increase font size' });
+
+  await page.clock.fastForward(4000);
+  await increase.click();
+  await page.clock.fastForward(4000);
+  await expect(increase).toBeVisible();
+  await page.clock.fastForward(1000);
+  await expect(increase).not.toBeVisible();
+});
+
 test('manages wake lock and fullscreen, including visibility changes', async ({ page }) => {
   await page.addInitScript(() => {
     let fullscreenElement: Element | null = null;
