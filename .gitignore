@@ -4,6 +4,15 @@
 /dist
 /tmp
 /out-tsc
+/.next
+/out
+/next-env.d.ts
+*.tsbuildinfo
+/public/sw.js
+/public/sw.js.map
+/public/swe-worker*
+/playwright-report
+/test-results
 # Only exists if Bazel was run
 /bazel-out
 

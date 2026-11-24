@@ -1,0 +1,81 @@
+* {
+  -webkit-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}
+
+body {
+  background-color: black;
+  color: orange;
+  display: flex;
+  justify-content: center;
+}
+
+.clock {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.clock > span {
+  flex: 1 1 0;
+}
+
+.font-controls {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  font-size: x-large;
+}
+
+.font-controls button {
+  padding: 12px;
+  background-color: inherit;
+  color: inherit;
+}
+
+.font-controls button:first-child {
+  margin-bottom: 8px;
+}
+
+.screen-toggle,
+.fullscreen-toggle {
+  position: absolute;
+  top: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.screen-toggle {
+  right: 8px;
+}
+
+.fullscreen-toggle {
+  left: 8px;
+}
+
+.toggle-status {
+  display: block;
+}
+
+.toggle-status.on {
+  color: green;
+  text-align: right;
+}
+
+.toggle-status.off {
+  color: gray;
+  text-align: left;
+}
