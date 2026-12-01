@@ -90,7 +90,8 @@ test('saves and applies named size profiles across display modes', async ({ page
   await expect(profiles).toHaveValue('Desk');
   await decrease.click();
   await expect(clock).toHaveCSS('font-size', '160px');
-  await page.getByRole('button', { name: 'Load size profile' }).click();
+  await profiles.selectOption('');
+  await profiles.selectOption('Desk');
   await expect(clock).toHaveCSS('font-size', '164px');
 
   await page.getByRole('button', { name: 'Stacked clock layout' }).click();
@@ -100,7 +101,8 @@ test('saves and applies named size profiles across display modes', async ({ page
   await expect(clock).toHaveCSS('font-size', '156px');
   await profiles.selectOption('Desk');
   await increase.click();
-  await page.getByRole('button', { name: 'Load size profile' }).click();
+  await profiles.selectOption('');
+  await profiles.selectOption('Desk');
   await expect(clock).toHaveCSS('font-size', '156px');
   await page.getByRole('button', { name: 'Horizontal clock layout' }).click();
   await expect(clock).toHaveClass(/horizontal/);

@@ -360,13 +360,14 @@ export default function ClockPage() {
     setProfileName('');
   }
 
-  function applySizeProfile() {
+  function applySizeProfile(profileNameToApply: string) {
     showSettings();
     const profile = savedProfiles.find(
-      (savedProfile) => savedProfile.name === selectedProfileName,
+      (savedProfile) => savedProfile.name === profileNameToApply,
     );
     if (!profile) {
-      window.alert('Select a saved size profile first.');
+      console.error('The selected clock size profile was not found:', profileNameToApply);
+      window.alert('The selected size profile is no longer available.');
       return;
     }
 
@@ -382,6 +383,7 @@ export default function ClockPage() {
     }
 
     setFontSizes(profile.fontSizes);
+    setSelectedProfileName(profile.name);
   }
 
   function toggleSeconds() {
@@ -538,7 +540,14 @@ export default function ClockPage() {
             <div className="profile-row">
               <select
                 value={selectedProfileName}
-                onChange={(event) => setSelectedProfileName(event.currentTarget.value)}
+                onChange={(event) => {
+                  const selectedName = event.currentTarget.value;
+                  if (selectedName === '') {
+                    setSelectedProfileName('');
+                  } else {
+                    applySizeProfile(selectedName);
+                  }
+                }}
                 aria-label="Saved size profiles"
                 disabled={savedProfiles.length === 0}
               >
@@ -549,15 +558,6 @@ export default function ClockPage() {
                   </option>
                 ))}
               </select>
-              <button
-                type="button"
-                className="profile-action"
-                onClick={applySizeProfile}
-                disabled={selectedProfileName === ''}
-                aria-label="Load size profile"
-              >
-                LOAD
-              </button>
             </div>
             <form
               className="profile-row"
