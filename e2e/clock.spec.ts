@@ -26,7 +26,7 @@ test('separates the time components in horizontal layout', async ({ page }) => {
   await expect(separators).toHaveText([':', ':']);
   await expect(page.locator('.clock')).toHaveAttribute(
     'aria-label',
-    'Current time 03:04:05. Show settings',
+    'Current time 03:04:05',
   );
 });
 
@@ -57,7 +57,7 @@ test('hides seconds and preserves a separate font size for that mode', async ({ 
   await secondsToggle.click();
   await expect(secondsToggle).toHaveAttribute('aria-pressed', 'false');
   await expect(digits).toHaveText(['03', '04']);
-  await expect(clock).toHaveAttribute('aria-label', 'Current time 03:04. Show settings');
+  await expect(clock).toHaveAttribute('aria-label', 'Current time 03:04');
   await expect(clock).toHaveCSS('font-size', '160px');
   await decrease.click();
   await expect(clock).toHaveCSS('font-size', '156px');
@@ -158,7 +158,7 @@ test('saves font size and hides and restores the controls', async ({ page }) => 
   await expect(fontSizeValue).toHaveText('160px');
   await page.clock.fastForward(5000);
   await expect(increase).not.toBeVisible();
-  await clock.click();
+  await openSettings(page);
   await expect(increase).toBeVisible();
 });
 
@@ -184,6 +184,8 @@ test('opens the settings menu and saves the horizontal clock layout', async ({ p
   const settings = page.getByRole('button', { name: 'Settings', exact: true });
   const clock = page.locator('.clock');
 
+  await expect(settings).toHaveAttribute('aria-expanded', 'false');
+  await clock.click();
   await expect(settings).toHaveAttribute('aria-expanded', 'false');
   await settings.click();
   await expect(settings).toHaveAttribute('aria-expanded', 'true');

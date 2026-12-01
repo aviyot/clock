@@ -26,7 +26,6 @@ main {
   background: transparent;
   color: inherit;
   font: inherit;
-  cursor: pointer;
 }
 
 .clock.horizontal {

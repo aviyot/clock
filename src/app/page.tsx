@@ -444,12 +444,11 @@ export default function ClockPage() {
         <span aria-hidden="true">☰</span>
       </button>
 
-      <button
-        type="button"
+      <div
         className={`clock${clockLayout === 'horizontal' ? ' horizontal' : ''}`}
+        role="timer"
         style={{ fontSize }}
-        onClick={showSettings}
-        aria-label={`Current time ${displayedTime}. Show settings`}
+        aria-label={`Current time ${displayedTime}`}
       >
         <span>{hours}</span>
         {clockLayout === 'horizontal' && (
@@ -468,7 +467,7 @@ export default function ClockPage() {
             <span>{seconds}</span>
           </>
         )}
-      </button>
+      </div>
 
       {settingsVisible && (
         <section id="clock-settings" className="settings-menu" aria-label="Clock settings">
