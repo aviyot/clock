@@ -288,10 +288,13 @@ export default function ClockPage() {
     if (settingsTimer.current !== null) {
       window.clearTimeout(settingsTimer.current);
     }
-    settingsTimer.current = window.setTimeout(
-      () => setSettingsVisible(false),
-      SETTINGS_TIMEOUT,
-    );
+    settingsTimer.current = window.setTimeout(() => {
+      if (document.activeElement?.id === 'profile-name') {
+        showSettings();
+        return;
+      }
+      setSettingsVisible(false);
+    }, SETTINGS_TIMEOUT);
   }
 
   function toggleSettings() {
@@ -564,9 +567,15 @@ export default function ClockPage() {
               }}
             >
               <input
+                id="profile-name"
                 type="text"
                 value={profileName}
-                onChange={(event) => setProfileName(event.currentTarget.value)}
+                onFocus={showSettings}
+                onBlur={showSettings}
+                onChange={(event) => {
+                  setProfileName(event.currentTarget.value);
+                  showSettings();
+                }}
                 aria-label="Profile name"
                 placeholder="Profile name"
                 maxLength={40}

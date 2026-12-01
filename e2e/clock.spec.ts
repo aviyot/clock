@@ -109,6 +109,20 @@ test('saves and applies named size profiles across display modes', async ({ page
   await expect(clock).toHaveCSS('font-size', '164px');
 });
 
+test('keeps the settings menu open while typing a profile name', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+
+  const profileName = page.getByRole('textbox', { name: 'Profile name' });
+  await profileName.focus();
+  await page.clock.fastForward(6000);
+  await expect(profileName).toBeVisible();
+  await profileName.fill('My profile');
+  await profileName.blur();
+  await page.clock.fastForward(5000);
+  await expect(profileName).not.toBeVisible();
+});
+
 test('saves font size and hides and restores the controls', async ({ page }) => {
   await page.clock.install();
   await page.goto('/');
