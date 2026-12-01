@@ -2,8 +2,11 @@
 
 A Next.js digital clock that displays local time, works offline after the first
 visit, and can be installed as a progressive web app. Click the clock to show
-the controls. They let you change the font size, keep the screen awake, and
-enter fullscreen.
+the controls or use the menu in the top-right corner. The menu lets you change
+the font size and clock layout, show or hide seconds, keep the screen awake,
+and enter fullscreen. The clock can display its hours, minutes, and seconds
+stacked or in one row; font sizes are saved independently for each display mode.
+Named size profiles can save and restore font sizes across all display modes.
 
 ## Development
 

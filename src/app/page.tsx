@@ -6,13 +6,179 @@ import { useWakeLock } from './use-wake-lock';
 const DEFAULT_FONT_SIZE = 160;
 const SETTINGS_TIMEOUT = 5000;
 
+type ClockLayout = 'stacked' | 'horizontal';
+type FontSizeMode = 'normal' | 'fullscreen';
+type SecondsMode = 'shown' | 'hidden';
+type FontSizes = Record<
+  ClockLayout,
+  Record<FontSizeMode, Record<SecondsMode, number>>
+>;
+type ClockSizeProfile = {
+  name: string;
+  fontSizes: FontSizes;
+};
+
 type LockableOrientation = ScreenOrientation & {
   lock?: (orientation: 'portrait') => Promise<void>;
 };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isSecondsFontSizes(
+  value: unknown,
+): value is Record<SecondsMode, number> {
+  return (
+    isRecord(value) &&
+    typeof value.shown === 'number' &&
+    Number.isFinite(value.shown) &&
+    typeof value.hidden === 'number' &&
+    Number.isFinite(value.hidden)
+  );
+}
+
+function isModeFontSizes(
+  value: unknown,
+): value is Record<FontSizeMode, Record<SecondsMode, number>> {
+  return (
+    isRecord(value) &&
+    isSecondsFontSizes(value.normal) &&
+    isSecondsFontSizes(value.fullscreen)
+  );
+}
+
+function isFontSizes(value: unknown): value is FontSizes {
+  return (
+    isRecord(value) &&
+    isModeFontSizes(value.stacked) &&
+    isModeFontSizes(value.horizontal)
+  );
+}
+
+function isClockSizeProfile(value: unknown): value is ClockSizeProfile {
+  return (
+    isRecord(value) &&
+    typeof value.name === 'string' &&
+    value.name.trim() !== '' &&
+    isFontSizes(value.fontSizes)
+  );
+}
+
+function readSavedFontSizes(value: string | null): FontSizes | undefined {
+  if (value === null) {
+    return undefined;
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (isFontSizes(parsed)) {
+      return parsed;
+    }
+
+    console.warn('Ignoring invalid saved clock font sizes.');
+  } catch (error) {
+    console.error('Could not parse saved clock font sizes:', error);
+  }
+
+  return undefined;
+}
+
+function readSavedProfiles(value: string | null): ClockSizeProfile[] | undefined {
+  if (value === null) {
+    return undefined;
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (Array.isArray(parsed)) {
+      const profiles = parsed.filter(isClockSizeProfile);
+      if (profiles.length !== parsed.length) {
+        console.warn('Ignoring invalid saved clock size profiles.');
+      }
+      return profiles;
+    }
+
+    console.warn('Ignoring invalid saved clock size profiles.');
+  } catch (error) {
+    console.error('Could not parse saved clock size profiles:', error);
+  }
+
+  return undefined;
+}
+
+function readSavedFontSize(value: string | null, storageKey: string) {
+  if (value === null || value.trim() === '') {
+    return undefined;
+  }
+
+  const parsedSize = Number(value);
+  if (Number.isFinite(parsedSize)) {
+    return parsedSize;
+  }
+
+  console.warn(`Ignoring invalid saved clock font size for ${storageKey}:`, value);
+  return undefined;
+}
+
+function readDisplayModeFontSizes(
+  layout: ClockLayout,
+  mode: FontSizeMode,
+  fallbackSize: number,
+): Record<SecondsMode, number> {
+  const legacyModeSize =
+    readSavedFontSize(
+      window.localStorage.getItem(`fontSize:${layout}:${mode}`),
+      `fontSize:${layout}:${mode}`,
+    ) ?? fallbackSize;
+
+  return {
+    shown:
+      readSavedFontSize(
+        window.localStorage.getItem(`fontSize:${layout}:${mode}:shown`),
+        `fontSize:${layout}:${mode}:shown`,
+      ) ?? legacyModeSize,
+    hidden:
+      readSavedFontSize(
+        window.localStorage.getItem(`fontSize:${layout}:${mode}:hidden`),
+        `fontSize:${layout}:${mode}:hidden`,
+      ) ?? legacyModeSize,
+  };
+}
+
+function readLayoutFontSizes(
+  layout: ClockLayout,
+  fallbackSize: number,
+): Record<FontSizeMode, Record<SecondsMode, number>> {
+  const legacyLayoutSize =
+    readSavedFontSize(
+      window.localStorage.getItem(`fontSize:${layout}`),
+      `fontSize:${layout}`,
+    ) ?? fallbackSize;
+
+  return {
+    normal: readDisplayModeFontSizes(layout, 'normal', legacyLayoutSize),
+    fullscreen: readDisplayModeFontSizes(layout, 'fullscreen', legacyLayoutSize),
+  };
+}
+
 export default function ClockPage() {
   const [time, setTime] = useState<Date | null>(null);
-  const [fontSize, setFontSize] = useState(DEFAULT_FONT_SIZE);
+  const [fontSizes, setFontSizes] = useState<FontSizes>({
+    stacked: {
+      normal: { shown: DEFAULT_FONT_SIZE, hidden: DEFAULT_FONT_SIZE },
+      fullscreen: { shown: DEFAULT_FONT_SIZE, hidden: DEFAULT_FONT_SIZE },
+    },
+    horizontal: {
+      normal: { shown: DEFAULT_FONT_SIZE, hidden: DEFAULT_FONT_SIZE },
+      fullscreen: { shown: DEFAULT_FONT_SIZE, hidden: DEFAULT_FONT_SIZE },
+    },
+  });
+  const [clockLayout, setClockLayout] = useState<ClockLayout>('stacked');
+  const [showSeconds, setShowSeconds] = useState(true);
+  const [savedProfiles, setSavedProfiles] = useState<ClockSizeProfile[]>([]);
+  const [selectedProfileName, setSelectedProfileName] = useState('');
+  const [profileName, setProfileName] = useState('');
   const [settingsVisible, setSettingsVisible] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const settingsTimer = useRef<number | null>(null);
@@ -37,19 +203,44 @@ export default function ClockPage() {
     );
 
     try {
-      const savedSize = window.localStorage.getItem('fontSize');
-      if (savedSize !== null && savedSize.trim() !== '') {
-        const parsedSize = Number(savedSize);
-        if (Number.isFinite(parsedSize)) {
-          // Browser storage can only be read after hydration.
-          // eslint-disable-next-line react-hooks/set-state-in-effect
-          setFontSize(parsedSize);
-        } else {
-          console.warn('Ignoring invalid saved clock font size:', savedSize);
-        }
+      const legacyFontSize =
+        readSavedFontSize(window.localStorage.getItem('fontSize'), 'fontSize') ??
+        DEFAULT_FONT_SIZE;
+      const savedFontSizes = readSavedFontSizes(
+        window.localStorage.getItem('clockFontSizes'),
+      );
+
+      // Browser storage can only be read after hydration.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setFontSizes(
+        savedFontSizes ?? {
+          stacked: readLayoutFontSizes('stacked', legacyFontSize),
+          horizontal: readLayoutFontSizes('horizontal', legacyFontSize),
+        },
+      );
+
+      const savedLayout = window.localStorage.getItem('clockLayout');
+      if (savedLayout === 'stacked' || savedLayout === 'horizontal') {
+        setClockLayout(savedLayout);
+      } else if (savedLayout !== null) {
+        console.warn('Ignoring invalid saved clock layout:', savedLayout);
+      }
+
+      const savedSecondsSetting = window.localStorage.getItem('showSeconds');
+      if (savedSecondsSetting === 'true' || savedSecondsSetting === 'false') {
+        setShowSeconds(savedSecondsSetting === 'true');
+      } else if (savedSecondsSetting !== null) {
+        console.warn('Ignoring invalid saved seconds setting:', savedSecondsSetting);
+      }
+
+      const savedProfiles = readSavedProfiles(
+        window.localStorage.getItem('clockSizeProfiles'),
+      );
+      if (savedProfiles !== undefined) {
+        setSavedProfiles(savedProfiles);
       }
     } catch (error) {
-      console.error('Could not read the saved clock font size:', error);
+      console.error('Could not read the saved clock settings:', error);
     }
 
     return () => {
@@ -103,14 +294,115 @@ export default function ClockPage() {
     );
   }
 
+  function toggleSettings() {
+    if (settingsVisible) {
+      setSettingsVisible(false);
+      if (settingsTimer.current !== null) {
+        window.clearTimeout(settingsTimer.current);
+        settingsTimer.current = null;
+      }
+    } else {
+      showSettings();
+    }
+  }
+
   function changeFontSize(amount: number) {
     showSettings();
-    const nextSize = fontSize + amount;
-    setFontSize(nextSize);
+    const mode: FontSizeMode = isFullscreen ? 'fullscreen' : 'normal';
+    const secondsMode: SecondsMode = showSeconds ? 'shown' : 'hidden';
+    const nextSize = fontSizes[clockLayout][mode][secondsMode] + amount;
+    const nextFontSizes: FontSizes = {
+      ...fontSizes,
+      [clockLayout]: {
+        ...fontSizes[clockLayout],
+        [mode]: {
+          ...fontSizes[clockLayout][mode],
+          [secondsMode]: nextSize,
+        },
+      },
+    };
+    setFontSizes(nextFontSizes);
     try {
-      window.localStorage.setItem('fontSize', String(nextSize));
+      window.localStorage.setItem('clockFontSizes', JSON.stringify(nextFontSizes));
     } catch (error) {
       console.error('Could not save the clock font size:', error);
+    }
+  }
+
+  function saveSizeProfile() {
+    showSettings();
+    const name = profileName.trim();
+    if (name === '') {
+      window.alert('Enter a name for the size profile.');
+      return;
+    }
+
+    const nextProfiles = [
+      { name, fontSizes },
+      ...savedProfiles.filter(
+        (profile) => profile.name.toLowerCase() !== name.toLowerCase(),
+      ),
+    ];
+
+    try {
+      window.localStorage.setItem('clockSizeProfiles', JSON.stringify(nextProfiles));
+    } catch (error) {
+      console.error('Could not save the clock size profile:', error);
+      window.alert('Unable to save the clock size profile.');
+      return;
+    }
+
+    setSavedProfiles(nextProfiles);
+    setSelectedProfileName(name);
+    setProfileName('');
+  }
+
+  function applySizeProfile() {
+    showSettings();
+    const profile = savedProfiles.find(
+      (savedProfile) => savedProfile.name === selectedProfileName,
+    );
+    if (!profile) {
+      window.alert('Select a saved size profile first.');
+      return;
+    }
+
+    try {
+      window.localStorage.setItem(
+        'clockFontSizes',
+        JSON.stringify(profile.fontSizes),
+      );
+    } catch (error) {
+      console.error('Could not apply the clock size profile:', error);
+      window.alert('Unable to apply the clock size profile.');
+      return;
+    }
+
+    setFontSizes(profile.fontSizes);
+  }
+
+  function toggleSeconds() {
+    showSettings();
+    const nextShowSeconds = !showSeconds;
+    setShowSeconds(nextShowSeconds);
+    try {
+      window.localStorage.setItem('showSeconds', String(nextShowSeconds));
+    } catch (error) {
+      console.error('Could not save the seconds setting:', error);
+    }
+  }
+
+  function selectClockLayout(nextLayout: ClockLayout) {
+    showSettings();
+    if (nextLayout === clockLayout) {
+      return;
+    }
+
+    setClockLayout(nextLayout);
+    try {
+      window.localStorage.setItem('clockLayout', nextLayout);
+    } catch (error) {
+      console.error('Could not save the clock layout:', error);
     }
   }
 
@@ -133,30 +425,161 @@ export default function ClockPage() {
   const hours = time ? String(time.getHours()).padStart(2, '0') : '--';
   const minutes = time ? String(time.getMinutes()).padStart(2, '0') : '--';
   const seconds = time ? String(time.getSeconds()).padStart(2, '0') : '--';
+  const mode: FontSizeMode = isFullscreen ? 'fullscreen' : 'normal';
+  const secondsMode: SecondsMode = showSeconds ? 'shown' : 'hidden';
+  const fontSize = fontSizes[clockLayout][mode][secondsMode];
+  const displayedTime = showSeconds ? `${hours}:${minutes}:${seconds}` : `${hours}:${minutes}`;
 
   return (
     <main>
       <button
         type="button"
-        className="clock"
+        className="settings-button"
+        onClick={toggleSettings}
+        aria-label="Settings"
+        aria-expanded={settingsVisible}
+        aria-controls="clock-settings"
+      >
+        <span aria-hidden="true">☰</span>
+      </button>
+
+      <button
+        type="button"
+        className={`clock${clockLayout === 'horizontal' ? ' horizontal' : ''}`}
         style={{ fontSize }}
         onClick={showSettings}
-        aria-label={`Current time ${hours}:${minutes}:${seconds}. Show settings`}
+        aria-label={`Current time ${displayedTime}. Show settings`}
       >
         <span>{hours}</span>
+        {clockLayout === 'horizontal' && (
+          <span className="clock-separator" aria-hidden="true">
+            :
+          </span>
+        )}
         <span>{minutes}</span>
-        <span>{seconds}</span>
+        {showSeconds && (
+          <>
+            {clockLayout === 'horizontal' && (
+              <span className="clock-separator" aria-hidden="true">
+                :
+              </span>
+            )}
+            <span>{seconds}</span>
+          </>
+        )}
       </button>
 
       {settingsVisible && (
-        <>
-          <div className="font-controls">
-            <button type="button" onClick={() => changeFontSize(4)} aria-label="Increase font size">
-              +
-            </button>
-            <button type="button" onClick={() => changeFontSize(-4)} aria-label="Decrease font size">
-              -
-            </button>
+        <section id="clock-settings" className="settings-menu" aria-label="Clock settings">
+          <div className="font-setting">
+            <span className="settings-label">FONT SIZE</span>
+            <div className="font-controls">
+              <button
+                type="button"
+                className="font-size-button"
+                onClick={() => changeFontSize(-4)}
+                aria-label="Decrease font size"
+              >
+                <span aria-hidden="true">−</span>
+              </button>
+              <output className="font-size-value" aria-label="Current font size">
+                {fontSize}px
+              </output>
+              <button
+                type="button"
+                className="font-size-button"
+                onClick={() => changeFontSize(4)}
+                aria-label="Increase font size"
+              >
+                <span aria-hidden="true">+</span>
+              </button>
+            </div>
+          </div>
+          <div className="layout-setting">
+            <span className="settings-label">LAYOUT</span>
+            <div className="layout-tabs" role="group" aria-label="Clock layout">
+              <button
+                type="button"
+                className="layout-tab"
+                onClick={() => selectClockLayout('stacked')}
+                aria-label="Stacked clock layout"
+                aria-pressed={clockLayout === 'stacked'}
+              >
+                STACKED
+              </button>
+              <button
+                type="button"
+                className="layout-tab"
+                onClick={() => selectClockLayout('horizontal')}
+                aria-label="Horizontal clock layout"
+                aria-pressed={clockLayout === 'horizontal'}
+              >
+                HORIZONTAL
+              </button>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="seconds-toggle"
+            onClick={toggleSeconds}
+            aria-label="Show seconds"
+            aria-pressed={showSeconds}
+          >
+            <span>SECONDS</span>
+            <span className={`toggle-status ${showSeconds ? 'on' : 'off'}`}>
+              {showSeconds ? 'ON' : 'OFF'}
+            </span>
+          </button>
+          <div className="profile-setting">
+            <span className="settings-label">SIZE PROFILES</span>
+            <div className="profile-row">
+              <select
+                value={selectedProfileName}
+                onChange={(event) => setSelectedProfileName(event.currentTarget.value)}
+                aria-label="Saved size profiles"
+                disabled={savedProfiles.length === 0}
+              >
+                <option value="">Choose a profile</option>
+                {savedProfiles.map((profile, index) => (
+                  <option key={`${profile.name}-${index}`} value={profile.name}>
+                    {profile.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="profile-action"
+                onClick={applySizeProfile}
+                disabled={selectedProfileName === ''}
+                aria-label="Load size profile"
+              >
+                LOAD
+              </button>
+            </div>
+            <form
+              className="profile-row"
+              onSubmit={(event) => {
+                event.preventDefault();
+                saveSizeProfile();
+              }}
+            >
+              <input
+                type="text"
+                value={profileName}
+                onChange={(event) => setProfileName(event.currentTarget.value)}
+                aria-label="Profile name"
+                placeholder="Profile name"
+                maxLength={40}
+              />
+              <button
+                type="submit"
+                className="profile-action"
+                disabled={profileName.trim() === ''}
+                aria-label="Save size profile"
+              >
+                SAVE
+              </button>
+            </form>
           </div>
           <button
             type="button"
@@ -183,7 +606,7 @@ export default function ClockPage() {
               {isFullscreen ? 'ON' : 'OFF'}
             </span>
           </button>
-        </>
+        </section>
       )}
     </main>
   );
