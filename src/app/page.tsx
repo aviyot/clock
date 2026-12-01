@@ -179,7 +179,7 @@ export default function ClockPage() {
   const [savedProfiles, setSavedProfiles] = useState<ClockSizeProfile[]>([]);
   const [selectedProfileName, setSelectedProfileName] = useState('');
   const [profileName, setProfileName] = useState('');
-  const [settingsVisible, setSettingsVisible] = useState(true);
+  const [settingsVisible, setSettingsVisible] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const settingsTimer = useRef<number | null>(null);
   const {
@@ -197,10 +197,6 @@ export default function ClockPage() {
 
     updateTime();
     const interval = window.setInterval(updateTime, 1000);
-    settingsTimer.current = window.setTimeout(
-      () => setSettingsVisible(false),
-      SETTINGS_TIMEOUT,
-    );
 
     try {
       const legacyFontSize =

@@ -1,4 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+async function openSettings(page: Page) {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+}
 
 test('displays local time and updates at the next second', async ({ page }) => {
   await page.clock.install({ time: new Date('2025-01-02T03:04:59.000Z') });
@@ -13,6 +17,7 @@ test('displays local time and updates at the next second', async ({ page }) => {
 test('separates the time components in horizontal layout', async ({ page }) => {
   await page.clock.install({ time: new Date('2025-01-02T03:04:05.000Z') });
   await page.goto('/');
+  await openSettings(page);
 
   const separators = page.locator('.clock-separator');
   await expect(separators).toHaveCount(0);
@@ -39,6 +44,7 @@ test('allows font sizes above the former horizontal layout limit', async ({ page
 test('hides seconds and preserves a separate font size for that mode', async ({ page }) => {
   await page.clock.install({ time: new Date('2025-01-02T03:04:05.000Z') });
   await page.goto('/');
+  await openSettings(page);
 
   const clock = page.locator('.clock');
   const digits = page.locator('.clock > span:not(.clock-separator)');
@@ -57,6 +63,7 @@ test('hides seconds and preserves a separate font size for that mode', async ({ 
   await expect(clock).toHaveCSS('font-size', '156px');
 
   await page.reload();
+  await openSettings(page);
   await expect(secondsToggle).toHaveAttribute('aria-pressed', 'false');
   await expect(digits).toHaveText(['03', '04']);
   await expect(clock).toHaveCSS('font-size', '156px');
@@ -70,6 +77,7 @@ test('hides seconds and preserves a separate font size for that mode', async ({ 
 test('saves and applies named size profiles across display modes', async ({ page }) => {
   await page.clock.install({ time: new Date('2025-01-02T03:04:05.000Z') });
   await page.goto('/');
+  await openSettings(page);
 
   const clock = page.locator('.clock');
   const increase = page.getByRole('button', { name: 'Increase font size' });
@@ -98,6 +106,7 @@ test('saves and applies named size profiles across display modes', async ({ page
   await secondsToggle.click();
   await expect(clock).toHaveCSS('font-size', '156px');
   await page.reload();
+  await openSettings(page);
   await expect(clock).toHaveCSS('font-size', '156px');
   await profiles.selectOption('Desk');
   await increase.click();
@@ -114,6 +123,7 @@ test('saves and applies named size profiles across display modes', async ({ page
 test('keeps the settings menu open while typing a profile name', async ({ page }) => {
   await page.clock.install();
   await page.goto('/');
+  await openSettings(page);
 
   const profileName = page.getByRole('textbox', { name: 'Profile name' });
   await profileName.focus();
@@ -128,6 +138,7 @@ test('keeps the settings menu open while typing a profile name', async ({ page }
 test('saves font size and hides and restores the controls', async ({ page }) => {
   await page.clock.install();
   await page.goto('/');
+  await openSettings(page);
 
   const clock = page.locator('.clock');
   const increase = page.getByRole('button', { name: 'Increase font size' });
@@ -138,6 +149,7 @@ test('saves font size and hides and restores the controls', async ({ page }) => 
   await expect(clock).toHaveCSS('font-size', '164px');
   await expect(fontSizeValue).toHaveText('164px');
   await page.reload();
+  await openSettings(page);
   await expect(clock).toHaveCSS('font-size', '164px');
   await expect(fontSizeValue).toHaveText('164px');
 
@@ -153,6 +165,7 @@ test('saves font size and hides and restores the controls', async ({ page }) => 
 test('restarts the hide timer after each font size change', async ({ page }) => {
   await page.clock.install();
   await page.goto('/');
+  await openSettings(page);
 
   const increase = page.getByRole('button', { name: 'Increase font size' });
 
@@ -171,6 +184,9 @@ test('opens the settings menu and saves the horizontal clock layout', async ({ p
   const settings = page.getByRole('button', { name: 'Settings', exact: true });
   const clock = page.locator('.clock');
 
+  await expect(settings).toHaveAttribute('aria-expanded', 'false');
+  await settings.click();
+  await expect(settings).toHaveAttribute('aria-expanded', 'true');
   await settings.click();
   await expect(settings).toHaveAttribute('aria-expanded', 'false');
   await settings.click();
@@ -198,6 +214,7 @@ test('opens the settings menu and saves the horizontal clock layout', async ({ p
     'true',
   );
   await page.reload();
+  await openSettings(page);
   await expect(clock).toHaveClass(/horizontal/);
   await expect(clock).toHaveCSS('font-size', '156px');
   await expect(page.getByRole('button', { name: 'Horizontal clock layout' })).toBeVisible();
@@ -253,6 +270,7 @@ test('manages wake lock and fullscreen, including visibility changes', async ({ 
     });
   });
   await page.goto('/');
+  await openSettings(page);
 
   const screenToggle = page.getByRole('button', { name: 'Keep screen awake' });
   const fullscreenToggle = page.getByRole('button', { name: 'Fullscreen' });
@@ -314,6 +332,7 @@ test('saves font sizes separately in normal and fullscreen modes', async ({ page
     });
   });
   await page.goto('/');
+  await openSettings(page);
 
   const clock = page.locator('.clock');
   const fullscreenToggle = page.getByRole('button', { name: 'Fullscreen' });
@@ -332,6 +351,7 @@ test('saves font sizes separately in normal and fullscreen modes', async ({ page
   await expect(clock).toHaveCSS('font-size', '164px');
 
   await page.reload();
+  await openSettings(page);
   await expect(clock).toHaveCSS('font-size', '164px');
   await fullscreenToggle.click();
   await expect(fullscreenToggle).toHaveAttribute('aria-pressed', 'true');
@@ -346,6 +366,7 @@ test('reports when screen wake lock is unavailable', async ({ page }) => {
     });
   });
   await page.goto('/');
+  await openSettings(page);
 
   const dialog = page.waitForEvent('dialog');
   const click = page.getByRole('button', { name: 'Keep screen awake' }).click();
@@ -367,6 +388,7 @@ test('reports a denied wake-lock request', async ({ page }) => {
     });
   });
   await page.goto('/');
+  await openSettings(page);
 
   const screenToggle = page.getByRole('button', { name: 'Keep screen awake' });
   const dialog = page.waitForEvent('dialog');
@@ -425,6 +447,7 @@ test('reacquires wake lock when fullscreen starts during a release', async ({ pa
     window.addEventListener('test-complete-release', () => completeRelease?.());
   });
   await page.goto('/');
+  await openSettings(page);
 
   const screenToggle = page.getByRole('button', { name: 'Keep screen awake' });
   const fullscreenToggle = page.getByRole('button', { name: 'Fullscreen' });
@@ -449,6 +472,7 @@ test('loads the clock again without a network connection', async ({ page, contex
   await context.setOffline(true);
   await page.reload();
   await expect(page.locator('.clock > span').first()).toHaveText(/^\d{2}$/);
+  await openSettings(page);
   await expect(page.getByRole('button', { name: 'Increase font size' })).toBeVisible();
 });
 
