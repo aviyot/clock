@@ -4,10 +4,10 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Clock',
-  manifest: '/manifest.webmanifest?v=2',
+  manifest: '/manifest.webmanifest',
   icons: {
-    icon: '/favicon.ico?v=2',
-    apple: '/assets/icons/icon-192x192.png?v=2',
+    icon: '/favicon.ico',
+    apple: '/assets/icons/icon-192x192.png',
   },
 };
 
