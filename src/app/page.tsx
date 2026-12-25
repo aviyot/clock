@@ -6,17 +6,22 @@ import {
   FONT_SIZE_STEP,
   MIN_FONT_SIZE,
   clampFontSize,
+  cloneClockLayouts,
   cloneFontSizes,
+  createDefaultClockLayouts,
   createDefaultFontSizes,
   deleteSizeProfile as removeSizeProfile,
   findMatchingProfileName,
   loadClockSettings,
-  saveClockLayout,
+  resolveFontSize,
+  saveClockLayouts,
   saveFontSizes,
+  saveSelectedProfileName,
   saveShowSeconds,
   saveSizeProfiles,
   upsertSizeProfile,
   type ClockLayout,
+  type ClockLayouts,
   type ClockSizeProfile,
   type FontSizeMode,
   type FontSizes,
@@ -34,7 +39,9 @@ export default function ClockPage() {
   const [fontSizes, setFontSizes] = useState<FontSizes>(() =>
     createDefaultFontSizes(),
   );
-  const [clockLayout, setClockLayout] = useState<ClockLayout>('stacked');
+  const [clockLayouts, setClockLayouts] = useState<ClockLayouts>(() =>
+    createDefaultClockLayouts(),
+  );
   const [showSeconds, setShowSeconds] = useState(true);
   const [savedProfiles, setSavedProfiles] = useState<ClockSizeProfile[]>([]);
   const [selectedProfileName, setSelectedProfileName] = useState('');
@@ -127,6 +134,7 @@ export default function ClockPage() {
   }, [clearSettingsTimer]);
 
   const screenOrientation = useScreenOrientation();
+  const clockLayout = clockLayouts[screenOrientation];
 
   const {
     isActive: isScreenAwake,
@@ -174,12 +182,10 @@ export default function ClockPage() {
     // Browser storage can only be read after hydration.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setFontSizes(loaded.fontSizes);
-    setClockLayout(loaded.clockLayout);
+    setClockLayouts(loaded.clockLayouts);
     setShowSeconds(loaded.showSeconds);
     setSavedProfiles(loaded.savedProfiles);
-    setSelectedProfileName(
-      findMatchingProfileName(loaded.savedProfiles, loaded.fontSizes),
-    );
+    setSelectedProfileName(loaded.selectedProfileName);
 
     return () => {
       clearTickTimer();
@@ -257,8 +263,13 @@ export default function ClockPage() {
     showSettings();
     const mode: FontSizeMode = isFullscreen ? 'fullscreen' : 'normal';
     const secondsMode: SecondsMode = showSeconds ? 'shown' : 'hidden';
-    const currentSize =
-      fontSizes[screenOrientation][clockLayout][mode][secondsMode];
+    const currentSize = resolveFontSize(
+      fontSizes,
+      screenOrientation,
+      clockLayout,
+      mode,
+      secondsMode,
+    );
     const nextSize = clampFontSize(currentSize + amount);
     if (nextSize === currentSize) {
       return;
@@ -277,8 +288,15 @@ export default function ClockPage() {
         },
       },
     };
+    const nextSelected = findMatchingProfileName(
+      savedProfiles,
+      nextFontSizes,
+      clockLayouts,
+      showSeconds,
+    );
     setFontSizes(nextFontSizes);
-    setSelectedProfileName(findMatchingProfileName(savedProfiles, nextFontSizes));
+    setSelectedProfileName(nextSelected);
+    saveSelectedProfileName(nextSelected);
     if (!saveFontSizes(nextFontSizes)) {
       showStatusMessage('Unable to save the clock font size.');
     }
@@ -293,7 +311,10 @@ export default function ClockPage() {
       return;
     }
 
-    const nextProfiles = upsertSizeProfile(savedProfiles, name, fontSizes);
+    const nextProfiles = upsertSizeProfile(savedProfiles, name, fontSizes, {
+      clockLayouts,
+      showSeconds,
+    });
     if (!saveSizeProfiles(nextProfiles)) {
       showStatusMessage('Unable to save the clock size profile.');
       return;
@@ -302,6 +323,7 @@ export default function ClockPage() {
     clearStatusMessage();
     setSavedProfiles(nextProfiles);
     setSelectedProfileName(name);
+    saveSelectedProfileName(name);
     setProfileName('');
   }
 
@@ -310,6 +332,7 @@ export default function ClockPage() {
     showSettings();
     if (profileNameToApply === '') {
       setSelectedProfileName('');
+      saveSelectedProfileName('');
       return;
     }
 
@@ -331,9 +354,21 @@ export default function ClockPage() {
       return;
     }
 
+    if (profile.clockLayouts !== undefined) {
+      const nextLayouts = cloneClockLayouts(profile.clockLayouts);
+      setClockLayouts(nextLayouts);
+      saveClockLayouts(nextLayouts);
+    }
+
+    if (profile.showSeconds !== undefined) {
+      setShowSeconds(profile.showSeconds);
+      saveShowSeconds(profile.showSeconds);
+    }
+
     clearStatusMessage();
     setFontSizes(nextFontSizes);
     setSelectedProfileName(profile.name);
+    saveSelectedProfileName(profile.name);
     resetScrollPosition();
   }
 
@@ -368,14 +403,29 @@ export default function ClockPage() {
     }
 
     clearStatusMessage();
+    const nextSelected = findMatchingProfileName(
+      nextProfiles,
+      fontSizes,
+      clockLayouts,
+      showSeconds,
+    );
     setSavedProfiles(nextProfiles);
-    setSelectedProfileName(findMatchingProfileName(nextProfiles, fontSizes));
+    setSelectedProfileName(nextSelected);
+    saveSelectedProfileName(nextSelected);
   }
 
   function toggleSeconds() {
     showSettings();
     const nextShowSeconds = !showSeconds;
+    const nextSelected = findMatchingProfileName(
+      savedProfiles,
+      fontSizes,
+      clockLayouts,
+      nextShowSeconds,
+    );
     setShowSeconds(nextShowSeconds);
+    setSelectedProfileName(nextSelected);
+    saveSelectedProfileName(nextSelected);
     if (!saveShowSeconds(nextShowSeconds)) {
       showStatusMessage('Unable to save the seconds setting.');
     }
@@ -387,9 +437,21 @@ export default function ClockPage() {
       return;
     }
 
-    setClockLayout(nextLayout);
+    const nextLayouts: ClockLayouts = {
+      ...clockLayouts,
+      [screenOrientation]: nextLayout,
+    };
+    const nextSelected = findMatchingProfileName(
+      savedProfiles,
+      fontSizes,
+      nextLayouts,
+      showSeconds,
+    );
+    setClockLayouts(nextLayouts);
+    setSelectedProfileName(nextSelected);
+    saveSelectedProfileName(nextSelected);
     resetScrollPosition();
-    if (!saveClockLayout(nextLayout)) {
+    if (!saveClockLayouts(nextLayouts)) {
       showStatusMessage('Unable to save the clock layout.');
     }
   }
@@ -399,7 +461,13 @@ export default function ClockPage() {
   const seconds = time ? String(time.getSeconds()).padStart(2, '0') : '--';
   const mode: FontSizeMode = isFullscreen ? 'fullscreen' : 'normal';
   const secondsMode: SecondsMode = showSeconds ? 'shown' : 'hidden';
-  const fontSize = fontSizes[screenOrientation][clockLayout][mode][secondsMode];
+  const fontSize = resolveFontSize(
+    fontSizes,
+    screenOrientation,
+    clockLayout,
+    mode,
+    secondsMode,
+  );
   const displayedTime = showSeconds
     ? `${hours}:${minutes}:${seconds}`
     : `${hours}:${minutes}`;

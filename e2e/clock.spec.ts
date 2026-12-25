@@ -43,7 +43,9 @@ test('allows font sizes above the former horizontal layout limit', async ({ page
   await expect(page.locator('.clock')).toHaveCSS('font-size', '400px');
 });
 
-test('hides seconds and preserves a separate font size for that mode', async ({ page }) => {
+test('hides seconds, inherits initial font size, and preserves a separate font size', async ({
+  page,
+}) => {
   await page.clock.install({ time: new Date('2025-01-02T03:04:05.000Z') });
   await page.clock.pauseAt(new Date('2025-01-02T03:04:05.000Z'));
   await page.goto('/');
@@ -61,7 +63,9 @@ test('hides seconds and preserves a separate font size for that mode', async ({ 
   await expect(secondsToggle).toHaveAttribute('aria-pressed', 'false');
   await expect(digits).toHaveText(['03', '04']);
   await expect(clock).toHaveAttribute('aria-label', 'Current time 03:04');
-  await expect(clock).toHaveCSS('font-size', '160px');
+  // Inherits 164px on first switch instead of jumping back to 160px
+  await expect(clock).toHaveCSS('font-size', '164px');
+  await decrease.click();
   await decrease.click();
   await expect(clock).toHaveCSS('font-size', '156px');
 
@@ -77,7 +81,9 @@ test('hides seconds and preserves a separate font size for that mode', async ({ 
   await expect(clock).toHaveCSS('font-size', '164px');
 });
 
-test('saves and applies named size profiles across display modes', async ({ page }) => {
+test('saves and applies named size profiles including layout and seconds', async ({
+  page,
+}) => {
   await page.clock.install({ time: new Date('2025-01-02T03:04:05.000Z') });
   await page.goto('/');
   await openSettings(page);
@@ -90,20 +96,25 @@ test('saves and applies named size profiles across display modes', async ({ page
 
   await increase.click();
   await secondsToggle.click();
+  await expect(clock).toHaveCSS('font-size', '164px');
   await decrease.click();
+  await decrease.click();
+  await expect(clock).toHaveCSS('font-size', '156px');
   await page.getByRole('button', { name: 'Horizontal clock layout' }).click();
+  await expect(clock).toHaveCSS('font-size', '160px');
   await increase.click();
   await secondsToggle.click();
   await increase.click();
+  await expect(clock).toHaveCSS('font-size', '168px');
 
   await page.getByRole('textbox', { name: 'Profile name' }).fill('Desk');
   await page.getByRole('button', { name: 'Save size profile' }).click();
   await expect(profiles).toHaveValue('Desk');
   await decrease.click();
-  await expect(clock).toHaveCSS('font-size', '160px');
+  await expect(clock).toHaveCSS('font-size', '164px');
   await expect(profiles).toHaveValue('');
   await profiles.selectOption('Desk');
-  await expect(clock).toHaveCSS('font-size', '164px');
+  await expect(clock).toHaveCSS('font-size', '168px');
 
   await page.getByRole('button', { name: 'Stacked clock layout' }).click();
   await secondsToggle.click();
@@ -112,15 +123,14 @@ test('saves and applies named size profiles across display modes', async ({ page
   await openSettings(page);
   await expect(clock).toHaveCSS('font-size', '156px');
   await profiles.selectOption('Desk');
+  // Restores layout and seconds saved in the profile
+  await expect(clock).toHaveClass(/horizontal/);
+  await expect(secondsToggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(clock).toHaveCSS('font-size', '168px');
   await increase.click();
   await expect(profiles).toHaveValue('');
   await profiles.selectOption('Desk');
-  await expect(clock).toHaveCSS('font-size', '156px');
-  await page.getByRole('button', { name: 'Horizontal clock layout' }).click();
-  await expect(clock).toHaveClass(/horizontal/);
-  await expect(clock).toHaveCSS('font-size', '164px');
-  await secondsToggle.click();
-  await expect(clock).toHaveCSS('font-size', '164px');
+  await expect(clock).toHaveCSS('font-size', '168px');
 });
 
 test('deletes a saved size profile and persists removal', async ({ page }) => {
@@ -810,7 +820,60 @@ test('saves font sizes separately for portrait and landscape screen orientations
   await expect(clock).toHaveCSS('font-size', '172px');
 });
 
-test('saves font sizes separately in normal and fullscreen modes', async ({ page }) => {
+test('saves clock layout separately for portrait and landscape screen orientations', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2025-01-02T03:04:05.000Z') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await openSettings(page);
+
+  const clock = page.locator('.clock');
+  await expect(clock).not.toHaveClass(/horizontal/);
+
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.getByRole('button', { name: 'Horizontal clock layout' }).click();
+  await expect(clock).toHaveClass(/horizontal/);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(clock).not.toHaveClass(/horizontal/);
+
+  await page.reload();
+  await openSettings(page);
+  await expect(clock).not.toHaveClass(/horizontal/);
+
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(clock).toHaveClass(/horizontal/);
+});
+
+test('remembers the selected profile across reloads even when two profiles have identical settings', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2025-01-02T03:04:05.000Z') });
+  await page.goto('/');
+  await openSettings(page);
+
+  const profiles = page.getByRole('combobox', { name: 'Saved size profiles' });
+  const profileName = page.getByRole('textbox', { name: 'Profile name' });
+  const saveButton = page.getByRole('button', { name: 'Save size profile' });
+
+  await profileName.fill('Alpha');
+  await saveButton.click();
+  await profileName.fill('Beta');
+  await saveButton.click();
+  await expect(profiles).toHaveValue('Beta');
+
+  await profiles.selectOption('Alpha');
+  await expect(profiles).toHaveValue('Alpha');
+
+  await page.reload();
+  await openSettings(page);
+  await expect(profiles).toHaveValue('Alpha');
+});
+
+test('saves font sizes separately in normal and fullscreen modes, inheriting initial size', async ({
+  page,
+}) => {
   await page.addInitScript(() => {
     let fullscreenElement: Element | null = null;
     Object.defineProperty(document, 'fullscreenElement', {
@@ -848,7 +911,9 @@ test('saves font sizes separately in normal and fullscreen modes', async ({ page
   await expect(clock).toHaveCSS('font-size', '164px');
   await fullscreenToggle.click();
   await expect(fullscreenToggle).toHaveAttribute('aria-pressed', 'true');
-  await expect(clock).toHaveCSS('font-size', '160px');
+  // Inherits 164px from normal mode on first entry into fullscreen
+  await expect(clock).toHaveCSS('font-size', '164px');
+  await decrease.click();
   await decrease.click();
   await expect(clock).toHaveCSS('font-size', '156px');
   await fullscreenToggle.click();
