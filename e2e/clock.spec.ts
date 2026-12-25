@@ -112,8 +112,11 @@ test('saves and applies named size profiles including layout and seconds', async
   await expect(profiles).toHaveValue('Desk');
   await decrease.click();
   await expect(clock).toHaveCSS('font-size', '164px');
-  await expect(profiles).toHaveValue('');
-  await profiles.selectOption('Desk');
+  await expect(profiles).toHaveValue('Desk');
+  await expect(
+    page.getByRole('group', { name: 'Unsaved changes to Desk' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Revert size profile changes' }).click();
   await expect(clock).toHaveCSS('font-size', '168px');
 
   await page.getByRole('button', { name: 'Stacked clock layout' }).click();
@@ -122,14 +125,95 @@ test('saves and applies named size profiles including layout and seconds', async
   await page.reload();
   await openSettings(page);
   await expect(clock).toHaveCSS('font-size', '156px');
-  await profiles.selectOption('Desk');
+  await expect(profiles).toHaveValue('Desk');
+  await expect(
+    page.getByRole('group', { name: 'Unsaved changes to Desk' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Revert size profile changes' }).click();
   // Restores layout and seconds saved in the profile
   await expect(clock).toHaveClass(/horizontal/);
   await expect(secondsToggle).toHaveAttribute('aria-pressed', 'true');
   await expect(clock).toHaveCSS('font-size', '168px');
+});
+
+test('supports updating, reverting, and confirming overwrite for saved profiles', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2025-01-02T03:04:05.000Z') });
+  await page.goto('/');
+  await openSettings(page);
+
+  const menu = page.getByRole('region', { name: 'Clock settings' });
+  const clock = page.locator('.clock');
+  const increase = page.getByRole('button', { name: 'Increase font size' });
+  const secondsToggle = page.getByRole('button', { name: 'Show seconds' });
+  const profiles = page.getByRole('combobox', { name: 'Saved size profiles' });
+  const profileName = page.getByRole('textbox', { name: 'Profile name' });
+  const saveButton = page.getByRole('button', { name: 'Save size profile' });
+  const alert = page.locator('.status-alert[role="alert"]');
+
+  await profileName.fill('Desk');
+  await saveButton.click();
+  await expect(profiles).toHaveValue('Desk');
+  await expect(alert).toContainText('Saved profile "Desk".');
+
   await increase.click();
-  await expect(profiles).toHaveValue('');
-  await profiles.selectOption('Desk');
+  await page.getByRole('button', { name: 'Horizontal clock layout' }).click();
+  const dirtyGroup = page.getByRole('group', { name: 'Unsaved changes to Desk' });
+  await expect(profiles).toHaveValue('Desk');
+  await expect(dirtyGroup).toContainText('Unsaved changes');
+
+  await page.getByRole('button', { name: 'Revert size profile changes' }).click();
+  await expect(dirtyGroup).not.toBeVisible();
+  await expect(clock).not.toHaveClass(/horizontal/);
+  await expect(clock).toHaveCSS('font-size', '160px');
+
+  await increase.click();
+  await secondsToggle.click();
+  await expect(dirtyGroup).toBeVisible();
+  await page.getByRole('button', { name: 'Update size profile' }).click();
+  await expect(dirtyGroup).not.toBeVisible();
+  await expect(alert).toContainText('Updated profile "Desk".');
+
+  await page.reload();
+  await openSettings(page);
+  await expect(profiles).toHaveValue('Desk');
+  await expect(dirtyGroup).not.toBeVisible();
+  await expect(secondsToggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(clock).toHaveCSS('font-size', '164px');
+
+  // Saving an existing name (case-insensitive) asks before overwriting
+  await increase.click();
+  await profileName.fill('desk');
+  await saveButton.click();
+  const overwriteGroup = page.getByRole('group', {
+    name: 'Confirm overwriting Desk',
+  });
+  await expect(overwriteGroup).toContainText('Overwrite “Desk”?');
+  await expect(saveButton).toBeDisabled();
+
+  await page.getByRole('button', { name: 'Cancel overwriting size profile' }).click();
+  await expect(overwriteGroup).not.toBeVisible();
+  await expect(profileName).toBeFocused();
+  await expect(profiles).toHaveValue('Desk');
+
+  await saveButton.click();
+  await expect(overwriteGroup).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(overwriteGroup).not.toBeVisible();
+  await expect(menu).toBeVisible();
+  await expect(profileName).toBeFocused();
+
+  await saveButton.click();
+  await expect(overwriteGroup).toBeVisible();
+  await page.getByRole('button', { name: 'Confirm overwriting size profile' }).click();
+  await expect(overwriteGroup).not.toBeVisible();
+  await expect(profiles).toHaveValue('desk');
+  await expect(alert).toContainText('Updated profile "desk".');
+
+  await page.reload();
+  await openSettings(page);
+  await expect(profiles).toHaveValue('desk');
   await expect(clock).toHaveCSS('font-size', '168px');
 });
 
@@ -811,9 +895,12 @@ test('saves font sizes separately for portrait and landscape screen orientations
 
   await increase.click();
   await expect(clock).toHaveCSS('font-size', '152px');
-  await expect(profiles).toHaveValue('');
+  await expect(profiles).toHaveValue('Phone');
+  await expect(
+    page.getByRole('group', { name: 'Unsaved changes to Phone' }),
+  ).toBeVisible();
 
-  await profiles.selectOption('Phone');
+  await page.getByRole('button', { name: 'Revert size profile changes' }).click();
   await expect(clock).toHaveCSS('font-size', '148px');
 
   await page.setViewportSize({ width: 390, height: 844 });

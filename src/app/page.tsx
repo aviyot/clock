@@ -11,7 +11,8 @@ import {
   createDefaultClockLayouts,
   createDefaultFontSizes,
   deleteSizeProfile as removeSizeProfile,
-  findMatchingProfileName,
+  doesProfileMatchSettings,
+  findProfileByName,
   loadClockSettings,
   resolveFontSize,
   saveClockLayouts,
@@ -49,6 +50,10 @@ export default function ClockPage() {
   const [pendingDeleteProfile, setPendingDeleteProfile] = useState<string | null>(
     null,
   );
+  const [pendingOverwriteProfile, setPendingOverwriteProfile] = useState<{
+    existingName: string;
+    nextName: string;
+  } | null>(null);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -58,13 +63,27 @@ export default function ClockPage() {
   const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
   const settingsMenuRef = useRef<HTMLElement | null>(null);
   const deleteButtonRef = useRef<HTMLButtonElement | null>(null);
+  const profileNameInputRef = useRef<HTMLInputElement | null>(null);
   const pendingDeleteRef = useRef<string | null>(null);
+  const pendingOverwriteRef = useRef<{
+    existingName: string;
+    nextName: string;
+  } | null>(null);
   const restoreDeleteFocusRef = useRef(false);
+  const restoreProfileInputFocusRef = useRef(false);
 
   const updatePendingDelete = useCallback((name: string | null) => {
     pendingDeleteRef.current = name;
     setPendingDeleteProfile(name);
   }, []);
+
+  const updatePendingOverwrite = useCallback(
+    (pending: { existingName: string; nextName: string } | null) => {
+      pendingOverwriteRef.current = pending;
+      setPendingOverwriteProfile(pending);
+    },
+    [],
+  );
 
   const resetScrollPosition = useCallback(() => {
     mainRef.current?.scrollTo({ top: 0, left: 0 });
@@ -98,10 +117,12 @@ export default function ClockPage() {
 
   const hideSettings = useCallback(() => {
     restoreDeleteFocusRef.current = false;
+    restoreProfileInputFocusRef.current = false;
     updatePendingDelete(null);
+    updatePendingOverwrite(null);
     setSettingsVisible(false);
     clearSettingsTimer();
-  }, [clearSettingsTimer, updatePendingDelete]);
+  }, [clearSettingsTimer, updatePendingDelete, updatePendingOverwrite]);
 
   const showSettings = useCallback(() => {
     setSettingsVisible(true);
@@ -113,6 +134,7 @@ export default function ClockPage() {
         const menu = settingsMenuRef.current;
         const shouldKeepOpen =
           pendingDeleteRef.current !== null ||
+          pendingOverwriteRef.current !== null ||
           (menu !== null &&
             activeElement instanceof HTMLElement &&
             menu.contains(activeElement) &&
@@ -206,6 +228,12 @@ export default function ClockPage() {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.preventDefault();
+        if (pendingOverwriteRef.current !== null) {
+          restoreProfileInputFocusRef.current = true;
+          updatePendingOverwrite(null);
+          showSettings();
+          return;
+        }
         if (pendingDeleteRef.current !== null) {
           restoreDeleteFocusRef.current = true;
           updatePendingDelete(null);
@@ -237,7 +265,13 @@ export default function ClockPage() {
       document.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('pointerdown', handlePointerDown);
     };
-  }, [settingsVisible, hideSettings, showSettings, updatePendingDelete]);
+  }, [
+    settingsVisible,
+    hideSettings,
+    showSettings,
+    updatePendingDelete,
+    updatePendingOverwrite,
+  ]);
 
   useEffect(() => {
     resetScrollPosition();
@@ -250,6 +284,16 @@ export default function ClockPage() {
     }
   }, [pendingDeleteProfile]);
 
+  useEffect(() => {
+    if (
+      pendingOverwriteProfile === null &&
+      restoreProfileInputFocusRef.current
+    ) {
+      restoreProfileInputFocusRef.current = false;
+      profileNameInputRef.current?.focus();
+    }
+  }, [pendingOverwriteProfile]);
+
   function toggleSettings() {
     if (settingsVisible) {
       hideSettings();
@@ -260,6 +304,7 @@ export default function ClockPage() {
 
   function changeFontSize(amount: number) {
     updatePendingDelete(null);
+    updatePendingOverwrite(null);
     showSettings();
     const mode: FontSizeMode = isFullscreen ? 'fullscreen' : 'normal';
     const secondsMode: SecondsMode = showSeconds ? 'shown' : 'hidden';
@@ -288,18 +333,29 @@ export default function ClockPage() {
         },
       },
     };
-    const nextSelected = findMatchingProfileName(
-      savedProfiles,
-      nextFontSizes,
-      clockLayouts,
-      showSeconds,
-    );
     setFontSizes(nextFontSizes);
-    setSelectedProfileName(nextSelected);
-    saveSelectedProfileName(nextSelected);
     if (!saveFontSizes(nextFontSizes)) {
       showStatusMessage('Unable to save the clock font size.');
     }
+  }
+
+  function commitSaveSizeProfile(name: string, isOverwrite: boolean) {
+    const nextProfiles = upsertSizeProfile(savedProfiles, name, fontSizes, {
+      clockLayouts,
+      showSeconds,
+    });
+    if (!saveSizeProfiles(nextProfiles)) {
+      showStatusMessage('Unable to save the clock size profile.');
+      return;
+    }
+
+    setSavedProfiles(nextProfiles);
+    setSelectedProfileName(name);
+    saveSelectedProfileName(name);
+    setProfileName('');
+    showStatusMessage(
+      isOverwrite ? `Updated profile "${name}".` : `Saved profile "${name}".`,
+    );
   }
 
   function saveSizeProfile() {
@@ -311,24 +367,91 @@ export default function ClockPage() {
       return;
     }
 
-    const nextProfiles = upsertSizeProfile(savedProfiles, name, fontSizes, {
-      clockLayouts,
-      showSeconds,
-    });
-    if (!saveSizeProfiles(nextProfiles)) {
-      showStatusMessage('Unable to save the clock size profile.');
+    const existing = findProfileByName(savedProfiles, name);
+    if (existing) {
+      updatePendingOverwrite({ existingName: existing.name, nextName: name });
       return;
     }
 
-    clearStatusMessage();
-    setSavedProfiles(nextProfiles);
-    setSelectedProfileName(name);
-    saveSelectedProfileName(name);
-    setProfileName('');
+    commitSaveSizeProfile(name, false);
+  }
+
+  function confirmOverwriteSizeProfile() {
+    const pending = pendingOverwriteRef.current;
+    restoreProfileInputFocusRef.current = false;
+    updatePendingOverwrite(null);
+    showSettings();
+    if (!pending) {
+      return;
+    }
+
+    commitSaveSizeProfile(pending.nextName, true);
+  }
+
+  function cancelOverwriteSizeProfile() {
+    restoreProfileInputFocusRef.current = true;
+    updatePendingOverwrite(null);
+    showSettings();
+  }
+
+  function handleProfileNameChange(nextName: string) {
+    setProfileName(nextName);
+    if (pendingOverwriteRef.current !== null) {
+      updatePendingOverwrite(null);
+    }
+  }
+
+  function updateSelectedProfile() {
+    const profile = savedProfiles.find(
+      (savedProfile) => savedProfile.name === selectedProfileName,
+    );
+    if (!profile) {
+      return;
+    }
+
+    updatePendingDelete(null);
+    updatePendingOverwrite(null);
+    showSettings();
+    commitSaveSizeProfile(profile.name, true);
+  }
+
+  function revertSelectedProfile() {
+    const profile = savedProfiles.find(
+      (savedProfile) => savedProfile.name === selectedProfileName,
+    );
+    if (!profile) {
+      return;
+    }
+
+    updatePendingDelete(null);
+    updatePendingOverwrite(null);
+    showSettings();
+
+    const nextFontSizes = cloneFontSizes(profile.fontSizes);
+    if (!saveFontSizes(nextFontSizes)) {
+      showStatusMessage('Unable to revert the clock size profile.');
+      return;
+    }
+
+    if (profile.clockLayouts !== undefined) {
+      const nextLayouts = cloneClockLayouts(profile.clockLayouts);
+      setClockLayouts(nextLayouts);
+      saveClockLayouts(nextLayouts);
+    }
+
+    if (profile.showSeconds !== undefined) {
+      setShowSeconds(profile.showSeconds);
+      saveShowSeconds(profile.showSeconds);
+    }
+
+    setFontSizes(nextFontSizes);
+    resetScrollPosition();
+    showStatusMessage(`Reverted profile "${profile.name}".`);
   }
 
   function applySizeProfile(profileNameToApply: string) {
     updatePendingDelete(null);
+    updatePendingOverwrite(null);
     showSettings();
     if (profileNameToApply === '') {
       setSelectedProfileName('');
@@ -377,6 +500,7 @@ export default function ClockPage() {
       return;
     }
 
+    updatePendingOverwrite(null);
     showSettings();
     updatePendingDelete(profileNameToDelete);
   }
@@ -402,36 +526,24 @@ export default function ClockPage() {
       return;
     }
 
-    clearStatusMessage();
-    const nextSelected = findMatchingProfileName(
-      nextProfiles,
-      fontSizes,
-      clockLayouts,
-      showSeconds,
-    );
     setSavedProfiles(nextProfiles);
-    setSelectedProfileName(nextSelected);
-    saveSelectedProfileName(nextSelected);
+    setSelectedProfileName('');
+    saveSelectedProfileName('');
+    showStatusMessage(`Deleted profile "${profileNameToDelete}".`);
   }
 
   function toggleSeconds() {
+    updatePendingOverwrite(null);
     showSettings();
     const nextShowSeconds = !showSeconds;
-    const nextSelected = findMatchingProfileName(
-      savedProfiles,
-      fontSizes,
-      clockLayouts,
-      nextShowSeconds,
-    );
     setShowSeconds(nextShowSeconds);
-    setSelectedProfileName(nextSelected);
-    saveSelectedProfileName(nextSelected);
     if (!saveShowSeconds(nextShowSeconds)) {
       showStatusMessage('Unable to save the seconds setting.');
     }
   }
 
   function selectClockLayout(nextLayout: ClockLayout) {
+    updatePendingOverwrite(null);
     showSettings();
     if (nextLayout === clockLayout) {
       return;
@@ -441,15 +553,7 @@ export default function ClockPage() {
       ...clockLayouts,
       [screenOrientation]: nextLayout,
     };
-    const nextSelected = findMatchingProfileName(
-      savedProfiles,
-      fontSizes,
-      nextLayouts,
-      showSeconds,
-    );
     setClockLayouts(nextLayouts);
-    setSelectedProfileName(nextSelected);
-    saveSelectedProfileName(nextSelected);
     resetScrollPosition();
     if (!saveClockLayouts(nextLayouts)) {
       showStatusMessage('Unable to save the clock layout.');
@@ -468,6 +572,17 @@ export default function ClockPage() {
     mode,
     secondsMode,
   );
+  const selectedProfile =
+    savedProfiles.find(
+      (savedProfile) => savedProfile.name === selectedProfileName,
+    ) ?? null;
+  const isProfileModified =
+    selectedProfile !== null &&
+    !doesProfileMatchSettings(selectedProfile, {
+      fontSizes,
+      clockLayouts,
+      showSeconds,
+    });
   const displayedTime = showSeconds
     ? `${hours}:${minutes}:${seconds}`
     : `${hours}:${minutes}`;
@@ -516,6 +631,7 @@ export default function ClockPage() {
         <SettingsMenu
           menuRef={settingsMenuRef}
           deleteButtonRef={deleteButtonRef}
+          profileNameInputRef={profileNameInputRef}
           fontSize={fontSize}
           minFontSize={MIN_FONT_SIZE}
           fontSizeStep={FONT_SIZE_STEP}
@@ -524,7 +640,9 @@ export default function ClockPage() {
           savedProfiles={savedProfiles}
           selectedProfileName={selectedProfileName}
           profileName={profileName}
+          isProfileModified={isProfileModified}
           pendingDeleteProfile={pendingDeleteProfile}
+          pendingOverwriteProfile={pendingOverwriteProfile}
           isScreenAwake={isScreenAwake}
           isScreenBusy={isScreenBusy}
           isFullscreen={isFullscreen}
@@ -533,10 +651,14 @@ export default function ClockPage() {
           onSelectLayout={selectClockLayout}
           onToggleSeconds={toggleSeconds}
           onSelectProfile={applySizeProfile}
+          onUpdateProfile={updateSelectedProfile}
+          onRevertProfile={revertSelectedProfile}
           onRequestDeleteProfile={requestDeleteSizeProfile}
           onConfirmDeleteProfile={confirmDeleteSizeProfile}
           onCancelDeleteProfile={cancelDeleteSizeProfile}
-          onProfileNameChange={setProfileName}
+          onConfirmOverwriteProfile={confirmOverwriteSizeProfile}
+          onCancelOverwriteProfile={cancelOverwriteSizeProfile}
+          onProfileNameChange={handleProfileNameChange}
           onSaveProfile={saveSizeProfile}
           onToggleWakeLock={toggleWakeLock}
           onToggleFullscreen={toggleFullscreen}

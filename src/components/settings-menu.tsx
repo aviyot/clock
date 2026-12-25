@@ -6,6 +6,7 @@ import type { ClockLayout, ClockSizeProfile } from '../lib/clock-storage';
 type SettingsMenuProps = {
   menuRef: RefObject<HTMLElement | null>;
   deleteButtonRef: RefObject<HTMLButtonElement | null>;
+  profileNameInputRef: RefObject<HTMLInputElement | null>;
   fontSize: number;
   minFontSize: number;
   fontSizeStep: number;
@@ -14,7 +15,9 @@ type SettingsMenuProps = {
   savedProfiles: ClockSizeProfile[];
   selectedProfileName: string;
   profileName: string;
+  isProfileModified: boolean;
   pendingDeleteProfile: string | null;
+  pendingOverwriteProfile: { existingName: string; nextName: string } | null;
   isScreenAwake: boolean;
   isScreenBusy: boolean;
   isFullscreen: boolean;
@@ -23,9 +26,13 @@ type SettingsMenuProps = {
   onSelectLayout: (layout: ClockLayout) => void;
   onToggleSeconds: () => void;
   onSelectProfile: (name: string) => void;
+  onUpdateProfile: () => void;
+  onRevertProfile: () => void;
   onRequestDeleteProfile: (name: string) => void;
   onConfirmDeleteProfile: () => void;
   onCancelDeleteProfile: () => void;
+  onConfirmOverwriteProfile: () => void;
+  onCancelOverwriteProfile: () => void;
   onProfileNameChange: (name: string) => void;
   onSaveProfile: () => void;
   onToggleWakeLock: () => void;
@@ -35,6 +42,7 @@ type SettingsMenuProps = {
 export function SettingsMenu({
   menuRef,
   deleteButtonRef,
+  profileNameInputRef,
   fontSize,
   minFontSize,
   fontSizeStep,
@@ -43,7 +51,9 @@ export function SettingsMenu({
   savedProfiles,
   selectedProfileName,
   profileName,
+  isProfileModified,
   pendingDeleteProfile,
+  pendingOverwriteProfile,
   isScreenAwake,
   isScreenBusy,
   isFullscreen,
@@ -52,23 +62,36 @@ export function SettingsMenu({
   onSelectLayout,
   onToggleSeconds,
   onSelectProfile,
+  onUpdateProfile,
+  onRevertProfile,
   onRequestDeleteProfile,
   onConfirmDeleteProfile,
   onCancelDeleteProfile,
+  onConfirmOverwriteProfile,
+  onCancelOverwriteProfile,
   onProfileNameChange,
   onSaveProfile,
   onToggleWakeLock,
   onToggleFullscreen,
 }: SettingsMenuProps) {
   const cancelDeleteButtonRef = useRef<HTMLButtonElement | null>(null);
+  const cancelOverwriteButtonRef = useRef<HTMLButtonElement | null>(null);
   const isConfirmingDelete =
     pendingDeleteProfile !== null && pendingDeleteProfile === selectedProfileName;
+  const isConfirmingOverwrite = pendingOverwriteProfile !== null;
 
   useEffect(() => {
     if (isConfirmingDelete) {
       cancelDeleteButtonRef.current?.focus();
     }
   }, [isConfirmingDelete]);
+
+  useEffect(() => {
+    if (isConfirmingOverwrite) {
+      cancelOverwriteButtonRef.current?.focus();
+    }
+  }, [isConfirmingOverwrite]);
+
   return (
     <section
       id="clock-settings"
@@ -198,6 +221,36 @@ export function SettingsMenu({
             </div>
           </div>
         )}
+        {selectedProfileName !== '' &&
+          isProfileModified &&
+          !isConfirmingDelete &&
+          !isConfirmingOverwrite && (
+            <div
+              className="profile-dirty"
+              role="group"
+              aria-label={`Unsaved changes to ${selectedProfileName}`}
+            >
+              <p className="profile-dirty-text">Unsaved changes</p>
+              <div className="profile-dirty-actions">
+                <button
+                  type="button"
+                  className="profile-revert"
+                  aria-label="Revert size profile changes"
+                  onClick={onRevertProfile}
+                >
+                  REVERT
+                </button>
+                <button
+                  type="button"
+                  className="profile-update"
+                  aria-label="Update size profile"
+                  onClick={onUpdateProfile}
+                >
+                  UPDATE
+                </button>
+              </div>
+            </div>
+          )}
         <form
           className="profile-row"
           onSubmit={(event) => {
@@ -206,6 +259,7 @@ export function SettingsMenu({
           }}
         >
           <input
+            ref={profileNameInputRef}
             id="profile-name"
             type="text"
             value={profileName}
@@ -220,12 +274,42 @@ export function SettingsMenu({
           <button
             type="submit"
             className="profile-action"
-            disabled={profileName.trim() === ''}
+            disabled={profileName.trim() === '' || isConfirmingOverwrite}
             aria-label="Save size profile"
           >
             SAVE
           </button>
         </form>
+        {isConfirmingOverwrite && (
+          <div
+            className="profile-confirm"
+            role="group"
+            aria-label={`Confirm overwriting ${pendingOverwriteProfile.existingName}`}
+          >
+            <p className="profile-confirm-text">
+              Overwrite &ldquo;{pendingOverwriteProfile.existingName}&rdquo;?
+            </p>
+            <div className="profile-confirm-actions">
+              <button
+                ref={cancelOverwriteButtonRef}
+                type="button"
+                className="profile-confirm-cancel"
+                aria-label="Cancel overwriting size profile"
+                onClick={onCancelOverwriteProfile}
+              >
+                CANCEL
+              </button>
+              <button
+                type="button"
+                className="profile-confirm-overwrite"
+                aria-label="Confirm overwriting size profile"
+                onClick={onConfirmOverwriteProfile}
+              >
+                OVERWRITE
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       <button

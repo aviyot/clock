@@ -358,6 +358,63 @@ main {
   color: black;
 }
 
+.profile-dirty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgb(255 165 0 / 45%);
+  border-radius: 6px;
+  background-color: #14110b;
+}
+
+.profile-dirty-text {
+  margin: 0;
+  color: #f5d9ad;
+  font-size: 0.82rem;
+}
+
+.profile-dirty-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.profile-revert,
+.profile-update,
+.profile-confirm-overwrite {
+  flex: 1;
+  min-height: 36px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.profile-revert {
+  border: 1px solid rgb(255 165 0 / 45%);
+  background-color: rgb(255 165 0 / 8%);
+  color: inherit;
+}
+
+.profile-revert:hover {
+  background-color: orange;
+  color: black;
+}
+
+.profile-update,
+.profile-confirm-overwrite {
+  border: 1px solid orange;
+  background-color: rgb(255 165 0 / 22%);
+  color: #fde68a;
+}
+
+.profile-update:hover,
+.profile-confirm-overwrite:hover {
+  background-color: orange;
+  color: black;
+}
+
 .settings-button:focus-visible,
 .font-size-button:focus-visible,
 .layout-tab:focus-visible,
@@ -370,6 +427,9 @@ main {
 .profile-delete:focus-visible,
 .profile-confirm-cancel:focus-visible,
 .profile-confirm-delete:focus-visible,
+.profile-confirm-overwrite:focus-visible,
+.profile-revert:focus-visible,
+.profile-update:focus-visible,
 .status-alert-dismiss:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
