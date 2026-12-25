@@ -2,13 +2,15 @@ export const DEFAULT_FONT_SIZE = 160;
 export const MIN_FONT_SIZE = 16;
 export const FONT_SIZE_STEP = 4;
 
+export type ScreenOrientationMode = 'portrait' | 'landscape';
 export type ClockLayout = 'stacked' | 'horizontal';
 export type FontSizeMode = 'normal' | 'fullscreen';
 export type SecondsMode = 'shown' | 'hidden';
-export type FontSizes = Record<
+export type LayoutFontSizes = Record<
   ClockLayout,
   Record<FontSizeMode, Record<SecondsMode, number>>
 >;
+export type FontSizes = Record<ScreenOrientationMode, LayoutFontSizes>;
 export type ClockSizeProfile = {
   name: string;
   fontSizes: FontSizes;
@@ -31,7 +33,9 @@ export function clampFontSize(size: number): number {
   return Math.max(MIN_FONT_SIZE, size);
 }
 
-export function createDefaultFontSizes(fallbackSize = DEFAULT_FONT_SIZE): FontSizes {
+function createDefaultLayoutFontSizes(
+  fallbackSize = DEFAULT_FONT_SIZE,
+): LayoutFontSizes {
   const safeSize = clampFontSize(fallbackSize);
   return {
     stacked: {
@@ -45,7 +49,14 @@ export function createDefaultFontSizes(fallbackSize = DEFAULT_FONT_SIZE): FontSi
   };
 }
 
-export function cloneFontSizes(fontSizes: FontSizes): FontSizes {
+export function createDefaultFontSizes(fallbackSize = DEFAULT_FONT_SIZE): FontSizes {
+  return {
+    portrait: createDefaultLayoutFontSizes(fallbackSize),
+    landscape: createDefaultLayoutFontSizes(fallbackSize),
+  };
+}
+
+function cloneLayoutFontSizes(fontSizes: LayoutFontSizes): LayoutFontSizes {
   return {
     stacked: {
       normal: {
@@ -70,7 +81,14 @@ export function cloneFontSizes(fontSizes: FontSizes): FontSizes {
   };
 }
 
-export function areFontSizesEqual(a: FontSizes, b: FontSizes): boolean {
+export function cloneFontSizes(fontSizes: FontSizes): FontSizes {
+  return {
+    portrait: cloneLayoutFontSizes(fontSizes.portrait),
+    landscape: cloneLayoutFontSizes(fontSizes.landscape),
+  };
+}
+
+function areLayoutFontSizesEqual(a: LayoutFontSizes, b: LayoutFontSizes): boolean {
   return (
     a.stacked.normal.shown === b.stacked.normal.shown &&
     a.stacked.normal.hidden === b.stacked.normal.hidden &&
@@ -80,6 +98,13 @@ export function areFontSizesEqual(a: FontSizes, b: FontSizes): boolean {
     a.horizontal.normal.hidden === b.horizontal.normal.hidden &&
     a.horizontal.fullscreen.shown === b.horizontal.fullscreen.shown &&
     a.horizontal.fullscreen.hidden === b.horizontal.fullscreen.hidden
+  );
+}
+
+export function areFontSizesEqual(a: FontSizes, b: FontSizes): boolean {
+  return (
+    areLayoutFontSizesEqual(a.portrait, b.portrait) &&
+    areLayoutFontSizesEqual(a.landscape, b.landscape)
   );
 }
 
@@ -137,7 +162,7 @@ function isModeFontSizes(
   );
 }
 
-export function isFontSizes(value: unknown): value is FontSizes {
+function isLayoutFontSizes(value: unknown): value is LayoutFontSizes {
   return (
     isRecord(value) &&
     isModeFontSizes(value.stacked) &&
@@ -145,13 +170,27 @@ export function isFontSizes(value: unknown): value is FontSizes {
   );
 }
 
-function isClockSizeProfile(value: unknown): value is ClockSizeProfile {
+export function isFontSizes(value: unknown): value is FontSizes {
   return (
     isRecord(value) &&
-    typeof value.name === 'string' &&
-    value.name.trim() !== '' &&
-    isFontSizes(value.fontSizes)
+    isLayoutFontSizes(value.portrait) &&
+    isLayoutFontSizes(value.landscape)
   );
+}
+
+function normalizeFontSizes(value: unknown): FontSizes | undefined {
+  if (isFontSizes(value)) {
+    return cloneFontSizes(value);
+  }
+
+  if (isLayoutFontSizes(value)) {
+    return {
+      portrait: cloneLayoutFontSizes(value),
+      landscape: cloneLayoutFontSizes(value),
+    };
+  }
+
+  return undefined;
 }
 
 export function readSavedFontSize(
@@ -178,8 +217,9 @@ export function readSavedFontSizes(value: string | null): FontSizes | undefined 
 
   try {
     const parsed: unknown = JSON.parse(value);
-    if (isFontSizes(parsed)) {
-      return cloneFontSizes(parsed);
+    const normalized = normalizeFontSizes(parsed);
+    if (normalized) {
+      return normalized;
     }
 
     console.warn('Ignoring invalid saved clock font sizes.');
@@ -205,7 +245,17 @@ export function readSavedProfiles(
       let ignoredCount = 0;
 
       for (const item of parsed) {
-        if (!isClockSizeProfile(item)) {
+        if (
+          !isRecord(item) ||
+          typeof item.name !== 'string' ||
+          item.name.trim() === ''
+        ) {
+          ignoredCount += 1;
+          continue;
+        }
+
+        const normalizedFontSizes = normalizeFontSizes(item.fontSizes);
+        if (!normalizedFontSizes) {
           ignoredCount += 1;
           continue;
         }
@@ -220,7 +270,7 @@ export function readSavedProfiles(
         seen.add(normalizedName);
         profiles.push({
           name,
-          fontSizes: cloneFontSizes(item.fontSizes),
+          fontSizes: normalizedFontSizes,
         });
       }
 
@@ -301,10 +351,18 @@ export function loadClockSettings(storage: StorageReader): ClockSettingsState {
       DEFAULT_FONT_SIZE;
     const savedFontSizes = readSavedFontSizes(storage.getItem('clockFontSizes'));
 
-    defaults.fontSizes = savedFontSizes ?? {
-      stacked: readLayoutFontSizes(storage, 'stacked', legacyFontSize),
-      horizontal: readLayoutFontSizes(storage, 'horizontal', legacyFontSize),
-    };
+    if (savedFontSizes) {
+      defaults.fontSizes = savedFontSizes;
+    } else {
+      const migratedLayout: LayoutFontSizes = {
+        stacked: readLayoutFontSizes(storage, 'stacked', legacyFontSize),
+        horizontal: readLayoutFontSizes(storage, 'horizontal', legacyFontSize),
+      };
+      defaults.fontSizes = {
+        portrait: cloneLayoutFontSizes(migratedLayout),
+        landscape: cloneLayoutFontSizes(migratedLayout),
+      };
+    }
 
     const savedLayout = storage.getItem('clockLayout');
     if (savedLayout === 'stacked' || savedLayout === 'horizontal') {

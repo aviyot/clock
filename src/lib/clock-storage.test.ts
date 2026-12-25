@@ -81,9 +81,7 @@ test('loadClockSettings migrates legacy fontSize key hierarchy', () => {
   });
 
   const loaded = loadClockSettings(storage);
-  assert.equal(loaded.clockLayout, 'horizontal');
-  assert.equal(loaded.showSeconds, false);
-  assert.deepEqual(loaded.fontSizes, {
+  const expectedLayout = {
     stacked: {
       normal: { shown: 120, hidden: 120 },
       fullscreen: { shown: 120, hidden: 120 },
@@ -92,6 +90,12 @@ test('loadClockSettings migrates legacy fontSize key hierarchy', () => {
       normal: { shown: 200, hidden: 152 },
       fullscreen: { shown: 140, hidden: 140 },
     },
+  };
+  assert.equal(loaded.clockLayout, 'horizontal');
+  assert.equal(loaded.showSeconds, false);
+  assert.deepEqual(loaded.fontSizes, {
+    portrait: expectedLayout,
+    landscape: expectedLayout,
   });
 });
 
@@ -101,27 +105,66 @@ test('readSavedFontSizes rejects corrupted JSON, zero, and negative sizes, and c
     assert.equal(readSavedFontSizes('null'), undefined);
 
     const withNegative = createDefaultFontSizes(160);
-    withNegative.stacked.normal.shown = -4;
+    withNegative.portrait.stacked.normal.shown = -4;
     assert.equal(readSavedFontSizes(JSON.stringify(withNegative)), undefined);
 
     const withZero = createDefaultFontSizes(160);
-    withZero.horizontal.fullscreen.hidden = 0;
+    withZero.landscape.horizontal.fullscreen.hidden = 0;
     assert.equal(readSavedFontSizes(JSON.stringify(withZero)), undefined);
 
     const withTooSmall = createDefaultFontSizes(160);
-    withTooSmall.stacked.normal.shown = 8;
+    withTooSmall.portrait.stacked.normal.shown = 8;
     const parsed = readSavedFontSizes(JSON.stringify(withTooSmall));
     assert.ok(parsed);
-    assert.equal(parsed.stacked.normal.shown, MIN_FONT_SIZE);
+    assert.equal(parsed.portrait.stacked.normal.shown, MIN_FONT_SIZE);
+    assert.equal(parsed.landscape.stacked.normal.shown, 160);
   });
+});
+
+test('migrates v1 layout-only clockFontSizes and profiles into independent portrait and landscape entries', () => {
+  const v1Sizes = {
+    stacked: {
+      normal: { shown: 180, hidden: 150 },
+      fullscreen: { shown: 190, hidden: 160 },
+    },
+    horizontal: {
+      normal: { shown: 120, hidden: 110 },
+      fullscreen: { shown: 130, hidden: 116 },
+    },
+  };
+
+  const storage = createMemoryStorage({
+    clockFontSizes: JSON.stringify(v1Sizes),
+    clockSizeProfiles: JSON.stringify([{ name: 'Classic', fontSizes: v1Sizes }]),
+  });
+
+  const loaded = loadClockSettings(storage);
+  assert.deepEqual(loaded.fontSizes.portrait, v1Sizes);
+  assert.deepEqual(loaded.fontSizes.landscape, v1Sizes);
+  assert.equal(loaded.savedProfiles.length, 1);
+  assert.equal(loaded.savedProfiles[0].name, 'Classic');
+  assert.deepEqual(loaded.savedProfiles[0].fontSizes.portrait, v1Sizes);
+  assert.deepEqual(loaded.savedProfiles[0].fontSizes.landscape, v1Sizes);
+  assert.equal(
+    findMatchingProfileName(loaded.savedProfiles, loaded.fontSizes),
+    'Classic',
+  );
+
+  // Mutating portrait does not affect landscape
+  loaded.fontSizes.portrait.stacked.normal.shown = 220;
+  assert.equal(loaded.fontSizes.landscape.stacked.normal.shown, 180);
+  assert.equal(
+    findMatchingProfileName(loaded.savedProfiles, loaded.fontSizes),
+    '',
+  );
 });
 
 test('readSavedProfiles filters invalid entries, trims names, deduplicates case-insensitively, and clamps sizes', () => {
   const deskSizes = createDefaultFontSizes(160);
-  deskSizes.stacked.normal.shown = 8;
+  deskSizes.portrait.stacked.normal.shown = 8;
   const dupSizes = createDefaultFontSizes(192);
   const invalidSizes = createDefaultFontSizes(160);
-  invalidSizes.horizontal.normal.hidden = -1;
+  invalidSizes.landscape.horizontal.normal.hidden = -1;
 
   suppressConsole(() => {
     const profiles = readSavedProfiles(
@@ -137,7 +180,8 @@ test('readSavedProfiles filters invalid entries, trims names, deduplicates case-
     assert.ok(profiles);
     assert.equal(profiles.length, 1);
     assert.equal(profiles[0].name, 'Desk');
-    assert.equal(profiles[0].fontSizes.stacked.normal.shown, MIN_FONT_SIZE);
+    assert.equal(profiles[0].fontSizes.portrait.stacked.normal.shown, MIN_FONT_SIZE);
+    assert.equal(profiles[0].fontSizes.landscape.stacked.normal.shown, 160);
   });
 });
 
@@ -150,8 +194,9 @@ test('upsertSizeProfile, deleteSizeProfile, and findMatchingProfileName work cle
   assert.equal(first[0].name, 'Desk');
 
   // Mutating caller object does not affect saved profile
-  baseSizes.stacked.normal.shown = 300;
-  assert.equal(first[0].fontSizes.stacked.normal.shown, DEFAULT_FONT_SIZE);
+  baseSizes.portrait.stacked.normal.shown = 300;
+  assert.equal(first[0].fontSizes.portrait.stacked.normal.shown, DEFAULT_FONT_SIZE);
+  assert.equal(first[0].fontSizes.landscape.stacked.normal.shown, DEFAULT_FONT_SIZE);
 
   // Case-insensitive overwrite moves updated profile to front
   const second = upsertSizeProfile(first, 'Night', updatedSizes);
@@ -162,6 +207,9 @@ test('upsertSizeProfile, deleteSizeProfile, and findMatchingProfileName work cle
   );
 
   assert.equal(findMatchingProfileName(overwritten, updatedSizes), 'desk');
+  const portraitChanged = createDefaultFontSizes(176);
+  portraitChanged.portrait.stacked.normal.shown = 180;
+  assert.equal(findMatchingProfileName(overwritten, portraitChanged), '');
   assert.equal(findMatchingProfileName(overwritten, createDefaultFontSizes(180)), '');
 
   const afterDelete = deleteSizeProfile(overwritten, 'desk');

@@ -759,6 +759,57 @@ test('manages wake lock and fullscreen, including visibility changes', async ({ 
   await expect(screenToggle).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('saves font sizes separately for portrait and landscape screen orientations', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2025-01-02T03:04:05.000Z') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await openSettings(page);
+
+  const clock = page.locator('.clock');
+  const increase = page.getByRole('button', { name: 'Increase font size' });
+  const decrease = page.getByRole('button', { name: 'Decrease font size' });
+  const profiles = page.getByRole('combobox', { name: 'Saved size profiles' });
+
+  await expect(clock).toHaveCSS('font-size', '160px');
+  await increase.click();
+  await increase.click();
+  await increase.click();
+  await expect(clock).toHaveCSS('font-size', '172px');
+
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(clock).toHaveCSS('font-size', '160px');
+  await decrease.click();
+  await decrease.click();
+  await decrease.click();
+  await expect(clock).toHaveCSS('font-size', '148px');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(clock).toHaveCSS('font-size', '172px');
+
+  await page.reload();
+  await openSettings(page);
+  await expect(clock).toHaveCSS('font-size', '172px');
+
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(clock).toHaveCSS('font-size', '148px');
+
+  await page.getByRole('textbox', { name: 'Profile name' }).fill('Phone');
+  await page.getByRole('button', { name: 'Save size profile' }).click();
+  await expect(profiles).toHaveValue('Phone');
+
+  await increase.click();
+  await expect(clock).toHaveCSS('font-size', '152px');
+  await expect(profiles).toHaveValue('');
+
+  await profiles.selectOption('Phone');
+  await expect(clock).toHaveCSS('font-size', '148px');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(clock).toHaveCSS('font-size', '172px');
+});
+
 test('saves font sizes separately in normal and fullscreen modes', async ({ page }) => {
   await page.addInitScript(() => {
     let fullscreenElement: Element | null = null;

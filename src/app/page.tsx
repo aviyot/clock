@@ -23,6 +23,7 @@ import {
   type SecondsMode,
 } from '../lib/clock-storage';
 import { useFullscreen } from './use-fullscreen';
+import { useScreenOrientation } from './use-screen-orientation';
 import { useWakeLock } from './use-wake-lock';
 
 const SETTINGS_TIMEOUT = 5000;
@@ -124,6 +125,8 @@ export default function ClockPage() {
 
     scheduleAutoHide();
   }, [clearSettingsTimer]);
+
+  const screenOrientation = useScreenOrientation();
 
   const {
     isActive: isScreenAwake,
@@ -231,6 +234,10 @@ export default function ClockPage() {
   }, [settingsVisible, hideSettings, showSettings, updatePendingDelete]);
 
   useEffect(() => {
+    resetScrollPosition();
+  }, [screenOrientation, resetScrollPosition]);
+
+  useEffect(() => {
     if (pendingDeleteProfile === null && restoreDeleteFocusRef.current) {
       restoreDeleteFocusRef.current = false;
       deleteButtonRef.current?.focus();
@@ -250,7 +257,8 @@ export default function ClockPage() {
     showSettings();
     const mode: FontSizeMode = isFullscreen ? 'fullscreen' : 'normal';
     const secondsMode: SecondsMode = showSeconds ? 'shown' : 'hidden';
-    const currentSize = fontSizes[clockLayout][mode][secondsMode];
+    const currentSize =
+      fontSizes[screenOrientation][clockLayout][mode][secondsMode];
     const nextSize = clampFontSize(currentSize + amount);
     if (nextSize === currentSize) {
       return;
@@ -258,11 +266,14 @@ export default function ClockPage() {
 
     const nextFontSizes: FontSizes = {
       ...fontSizes,
-      [clockLayout]: {
-        ...fontSizes[clockLayout],
-        [mode]: {
-          ...fontSizes[clockLayout][mode],
-          [secondsMode]: nextSize,
+      [screenOrientation]: {
+        ...fontSizes[screenOrientation],
+        [clockLayout]: {
+          ...fontSizes[screenOrientation][clockLayout],
+          [mode]: {
+            ...fontSizes[screenOrientation][clockLayout][mode],
+            [secondsMode]: nextSize,
+          },
         },
       },
     };
@@ -388,7 +399,7 @@ export default function ClockPage() {
   const seconds = time ? String(time.getSeconds()).padStart(2, '0') : '--';
   const mode: FontSizeMode = isFullscreen ? 'fullscreen' : 'normal';
   const secondsMode: SecondsMode = showSeconds ? 'shown' : 'hidden';
-  const fontSize = fontSizes[clockLayout][mode][secondsMode];
+  const fontSize = fontSizes[screenOrientation][clockLayout][mode][secondsMode];
   const displayedTime = showSeconds
     ? `${hours}:${minutes}:${seconds}`
     : `${hours}:${minutes}`;
