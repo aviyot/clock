@@ -4,18 +4,44 @@
   user-select: none;
 }
 
+input,
+textarea,
+select {
+  -webkit-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
 body {
   background-color: black;
   color: orange;
   display: flex;
   justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    Helvetica,
+    Arial,
+    sans-serif;
 }
 
 main {
   display: flex;
   justify-content: center;
   align-items: center;
+  width: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .clock {
@@ -26,6 +52,17 @@ main {
   background: transparent;
   color: inherit;
   font: inherit;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.clock[data-ready='false'] {
+  opacity: 0;
+}
+
+.clock[data-ready='true'] {
+  opacity: 1;
+  transition: opacity 120ms ease;
 }
 
 .clock.horizontal {
@@ -45,12 +82,17 @@ main {
 }
 
 .settings-button {
-  position: absolute;
+  position: fixed;
   top: 8px;
   right: 8px;
-  z-index: 1;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
   padding: 8px 12px;
   border: 0;
+  border-radius: 8px;
   background: transparent;
   color: inherit;
   font-size: x-large;
@@ -58,10 +100,10 @@ main {
 }
 
 .settings-menu {
-  position: absolute;
+  position: fixed;
   top: 56px;
   right: 8px;
-  z-index: 1;
+  z-index: 10;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -69,10 +111,12 @@ main {
   width: 260px;
   max-width: calc(100vw - 16px);
   max-height: calc(100vh - 64px);
+  max-height: calc(100dvh - 64px);
   box-sizing: border-box;
   overflow-y: auto;
   padding: 16px;
   border: 1px solid currentColor;
+  border-radius: 8px;
   background-color: black;
 }
 
@@ -108,18 +152,18 @@ main {
     transform 140ms ease;
 }
 
-.font-size-button:hover {
+.font-size-button:hover:not(:disabled) {
   background-color: orange;
   color: black;
 }
 
-.font-size-button:active {
+.font-size-button:active:not(:disabled) {
   transform: scale(0.94);
 }
 
-.font-size-button:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 3px;
+.font-size-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 .font-size-value {
@@ -133,13 +177,22 @@ main {
 .seconds-toggle,
 .screen-toggle,
 .fullscreen-toggle {
-  padding: 0;
+  min-height: 44px;
+  padding: 6px 4px;
   border: 0;
+  border-radius: 6px;
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.seconds-toggle:disabled,
+.screen-toggle:disabled,
+.fullscreen-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .layout-setting {
@@ -159,9 +212,11 @@ main {
 
 .layout-tab {
   flex: 1;
+  min-height: 44px;
   padding: 8px 4px;
   border: 0;
   border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -195,6 +250,7 @@ main {
 .profile-row > select {
   min-width: 0;
   flex: 1;
+  min-height: 40px;
   padding: 8px;
   border: 1px solid rgb(255 165 0 / 35%);
   border-radius: 6px;
@@ -203,29 +259,42 @@ main {
   font: inherit;
 }
 
-.profile-action {
+.profile-action,
+.profile-delete {
+  min-height: 40px;
   padding: 8px 10px;
   border: 1px solid rgb(255 165 0 / 45%);
   border-radius: 6px;
   background-color: rgb(255 165 0 / 8%);
   color: inherit;
   font: inherit;
+  font-size: 0.85rem;
   cursor: pointer;
 }
 
-.profile-action:hover:not(:disabled) {
+.profile-action:hover:not(:disabled),
+.profile-delete:hover:not(:disabled) {
   background-color: orange;
   color: black;
 }
 
-.profile-action:disabled {
+.profile-action:disabled,
+.profile-delete:disabled {
   cursor: not-allowed;
   opacity: 0.45;
 }
 
+.settings-button:focus-visible,
+.font-size-button:focus-visible,
+.layout-tab:focus-visible,
+.seconds-toggle:focus-visible,
+.screen-toggle:focus-visible,
+.fullscreen-toggle:focus-visible,
 .profile-row > input:focus-visible,
 .profile-row > select:focus-visible,
-.profile-action:focus-visible {
+.profile-action:focus-visible,
+.profile-delete:focus-visible,
+.status-alert-dismiss:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
@@ -235,11 +304,51 @@ main {
 }
 
 .toggle-status.on {
-  color: green;
+  color: #4ade80;
   text-align: left;
 }
 
 .toggle-status.off {
-  color: gray;
+  color: #9ca3af;
   text-align: left;
+}
+
+.status-alert {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 32px);
+  padding: 10px 14px;
+  border: 1px solid orange;
+  border-radius: 8px;
+  background-color: #14110b;
+  color: #f5d9ad;
+  font-size: 0.9rem;
+  transform: translateX(-50%);
+}
+
+.status-alert-dismiss {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: orange;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clock[data-ready='true'],
+  .font-size-button {
+    transition: none;
+  }
 }

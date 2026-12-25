@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export function useWakeLock() {
+type UseWakeLockOptions = {
+  onError?: (message: string) => void;
+};
+
+export function useWakeLock({ onError }: UseWakeLockOptions = {}) {
   const [isActive, setIsActive] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const sentinelRef = useRef<WakeLockSentinel | null>(null);
@@ -10,6 +14,11 @@ export function useWakeLock() {
   const requestingRef = useRef(false);
   const releasingRef = useRef(false);
   const mountedRef = useRef(true);
+  const onErrorRef = useRef(onError);
+
+  useEffect(() => {
+    onErrorRef.current = onError;
+  }, [onError]);
 
   const acquire = useCallback(async function acquire() {
     if (
@@ -25,7 +34,7 @@ export function useWakeLock() {
 
     if (!navigator.wakeLock) {
       wantedRef.current = false;
-      window.alert('Screen wake lock is not supported in this browser.');
+      onErrorRef.current?.('Screen wake lock is not supported in this browser.');
       return;
     }
 
@@ -36,7 +45,11 @@ export function useWakeLock() {
     try {
       const sentinel = await navigator.wakeLock.request('screen');
 
-      if (!mountedRef.current || !wantedRef.current || document.visibilityState !== 'visible') {
+      if (
+        !mountedRef.current ||
+        !wantedRef.current ||
+        document.visibilityState !== 'visible'
+      ) {
         await sentinel.release();
         retryWhenVisible = wantedRef.current;
         return;
@@ -55,9 +68,13 @@ export function useWakeLock() {
       });
     } catch (error) {
       console.error('Could not keep the screen awake:', error);
-      if (mountedRef.current && wantedRef.current && document.visibilityState === 'visible') {
+      if (
+        mountedRef.current &&
+        wantedRef.current &&
+        document.visibilityState === 'visible'
+      ) {
         wantedRef.current = false;
-        window.alert('Unable to keep the screen awake.');
+        onErrorRef.current?.('Unable to keep the screen awake.');
       } else {
         retryWhenVisible = mountedRef.current && wantedRef.current;
       }
@@ -97,7 +114,7 @@ export function useWakeLock() {
       console.error('Could not release the screen wake lock:', error);
       if (mountedRef.current) {
         wantedRef.current = true;
-        window.alert('Unable to release the screen wake lock.');
+        onErrorRef.current?.('Unable to release the screen wake lock.');
       }
     } finally {
       releasingRef.current = false;
@@ -110,11 +127,13 @@ export function useWakeLock() {
     }
   }, [acquire]);
 
-  const enable = useCallback(async () => {
+  const enable = useCallback(async (): Promise<boolean> => {
     if (!wantedRef.current) {
       wantedRef.current = true;
       await acquire();
+      return true;
     }
+    return false;
   }, [acquire]);
 
   const toggle = useCallback(() => {
