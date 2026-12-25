@@ -4,15 +4,19 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Clock',
+  description: 'A minimal fullscreen digital clock that works offline.',
   manifest: '/manifest.webmanifest',
   icons: {
-    icon: '/favicon.ico',
+    icon: [
+      { url: '/favicon.ico' },
+      { url: '/assets/favicon.png', type: 'image/png' },
+    ],
     apple: '/assets/icons/icon-192x192.png',
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#1976d2',
+  themeColor: '#000000',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
