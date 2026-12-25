@@ -38,13 +38,29 @@ export default function ClockPage() {
   const [savedProfiles, setSavedProfiles] = useState<ClockSizeProfile[]>([]);
   const [selectedProfileName, setSelectedProfileName] = useState('');
   const [profileName, setProfileName] = useState('');
+  const [pendingDeleteProfile, setPendingDeleteProfile] = useState<string | null>(
+    null,
+  );
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const settingsTimer = useRef<number | null>(null);
   const alertTimer = useRef<number | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
   const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
   const settingsMenuRef = useRef<HTMLElement | null>(null);
+  const deleteButtonRef = useRef<HTMLButtonElement | null>(null);
+  const pendingDeleteRef = useRef<string | null>(null);
+  const restoreDeleteFocusRef = useRef(false);
+
+  const updatePendingDelete = useCallback((name: string | null) => {
+    pendingDeleteRef.current = name;
+    setPendingDeleteProfile(name);
+  }, []);
+
+  const resetScrollPosition = useCallback(() => {
+    mainRef.current?.scrollTo({ top: 0, left: 0 });
+  }, []);
 
   const clearStatusMessage = useCallback(() => {
     setStatusMessage(null);
@@ -73,9 +89,11 @@ export default function ClockPage() {
   }, []);
 
   const hideSettings = useCallback(() => {
+    restoreDeleteFocusRef.current = false;
+    updatePendingDelete(null);
     setSettingsVisible(false);
     clearSettingsTimer();
-  }, [clearSettingsTimer]);
+  }, [clearSettingsTimer, updatePendingDelete]);
 
   const showSettings = useCallback(() => {
     setSettingsVisible(true);
@@ -86,12 +104,13 @@ export default function ClockPage() {
         const activeElement = document.activeElement;
         const menu = settingsMenuRef.current;
         const shouldKeepOpen =
-          menu !== null &&
-          activeElement instanceof HTMLElement &&
-          menu.contains(activeElement) &&
-          (activeElement.tagName === 'INPUT' ||
-            activeElement.tagName === 'SELECT' ||
-            activeElement.matches(':focus-visible'));
+          pendingDeleteRef.current !== null ||
+          (menu !== null &&
+            activeElement instanceof HTMLElement &&
+            menu.contains(activeElement) &&
+            (activeElement.tagName === 'INPUT' ||
+              activeElement.tagName === 'SELECT' ||
+              activeElement.matches(':focus-visible')));
 
         if (shouldKeepOpen) {
           scheduleAutoHide();
@@ -178,6 +197,12 @@ export default function ClockPage() {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.preventDefault();
+        if (pendingDeleteRef.current !== null) {
+          restoreDeleteFocusRef.current = true;
+          updatePendingDelete(null);
+          showSettings();
+          return;
+        }
         hideSettings();
         settingsButtonRef.current?.focus();
       }
@@ -203,7 +228,14 @@ export default function ClockPage() {
       document.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('pointerdown', handlePointerDown);
     };
-  }, [settingsVisible, hideSettings]);
+  }, [settingsVisible, hideSettings, showSettings, updatePendingDelete]);
+
+  useEffect(() => {
+    if (pendingDeleteProfile === null && restoreDeleteFocusRef.current) {
+      restoreDeleteFocusRef.current = false;
+      deleteButtonRef.current?.focus();
+    }
+  }, [pendingDeleteProfile]);
 
   function toggleSettings() {
     if (settingsVisible) {
@@ -214,6 +246,7 @@ export default function ClockPage() {
   }
 
   function changeFontSize(amount: number) {
+    updatePendingDelete(null);
     showSettings();
     const mode: FontSizeMode = isFullscreen ? 'fullscreen' : 'normal';
     const secondsMode: SecondsMode = showSeconds ? 'shown' : 'hidden';
@@ -241,6 +274,7 @@ export default function ClockPage() {
   }
 
   function saveSizeProfile() {
+    updatePendingDelete(null);
     showSettings();
     const name = profileName.trim();
     if (name === '') {
@@ -261,6 +295,7 @@ export default function ClockPage() {
   }
 
   function applySizeProfile(profileNameToApply: string) {
+    updatePendingDelete(null);
     showSettings();
     if (profileNameToApply === '') {
       setSelectedProfileName('');
@@ -288,11 +323,30 @@ export default function ClockPage() {
     clearStatusMessage();
     setFontSizes(nextFontSizes);
     setSelectedProfileName(profile.name);
+    resetScrollPosition();
   }
 
-  function deleteSizeProfile(profileNameToDelete: string) {
-    showSettings();
+  function requestDeleteSizeProfile(profileNameToDelete: string) {
     if (profileNameToDelete === '') {
+      return;
+    }
+
+    showSettings();
+    updatePendingDelete(profileNameToDelete);
+  }
+
+  function cancelDeleteSizeProfile() {
+    restoreDeleteFocusRef.current = true;
+    updatePendingDelete(null);
+    showSettings();
+  }
+
+  function confirmDeleteSizeProfile() {
+    const profileNameToDelete = pendingDeleteRef.current;
+    restoreDeleteFocusRef.current = false;
+    updatePendingDelete(null);
+    showSettings();
+    if (!profileNameToDelete) {
       return;
     }
 
@@ -323,6 +377,7 @@ export default function ClockPage() {
     }
 
     setClockLayout(nextLayout);
+    resetScrollPosition();
     if (!saveClockLayout(nextLayout)) {
       showStatusMessage('Unable to save the clock layout.');
     }
@@ -339,7 +394,7 @@ export default function ClockPage() {
     : `${hours}:${minutes}`;
 
   return (
-    <main>
+    <main ref={mainRef}>
       <button
         ref={settingsButtonRef}
         type="button"
@@ -381,6 +436,7 @@ export default function ClockPage() {
       {settingsVisible && (
         <SettingsMenu
           menuRef={settingsMenuRef}
+          deleteButtonRef={deleteButtonRef}
           fontSize={fontSize}
           minFontSize={MIN_FONT_SIZE}
           fontSizeStep={FONT_SIZE_STEP}
@@ -389,6 +445,7 @@ export default function ClockPage() {
           savedProfiles={savedProfiles}
           selectedProfileName={selectedProfileName}
           profileName={profileName}
+          pendingDeleteProfile={pendingDeleteProfile}
           isScreenAwake={isScreenAwake}
           isScreenBusy={isScreenBusy}
           isFullscreen={isFullscreen}
@@ -397,7 +454,9 @@ export default function ClockPage() {
           onSelectLayout={selectClockLayout}
           onToggleSeconds={toggleSeconds}
           onSelectProfile={applySizeProfile}
-          onDeleteProfile={deleteSizeProfile}
+          onRequestDeleteProfile={requestDeleteSizeProfile}
+          onConfirmDeleteProfile={confirmDeleteSizeProfile}
+          onCancelDeleteProfile={cancelDeleteSizeProfile}
           onProfileNameChange={setProfileName}
           onSaveProfile={saveSizeProfile}
           onToggleWakeLock={toggleWakeLock}

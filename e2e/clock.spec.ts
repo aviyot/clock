@@ -133,6 +133,7 @@ test('deletes a saved size profile and persists removal', async ({ page }) => {
   const profileName = page.getByRole('textbox', { name: 'Profile name' });
   const saveButton = page.getByRole('button', { name: 'Save size profile' });
 
+  const menu = page.getByRole('region', { name: 'Clock settings' });
   await expect(deleteButton).toBeDisabled();
   await profileName.fill('Bedside');
   await saveButton.click();
@@ -140,6 +141,27 @@ test('deletes a saved size profile and persists removal', async ({ page }) => {
   await expect(deleteButton).toBeEnabled();
 
   await deleteButton.click();
+  const confirmGroup = page.getByRole('group', {
+    name: 'Confirm deleting Bedside',
+  });
+  await expect(confirmGroup).toContainText('Delete “Bedside”?');
+  await expect(profiles).toHaveValue('Bedside');
+  await page.getByRole('button', { name: 'Cancel deleting size profile' }).click();
+  await expect(confirmGroup).not.toBeVisible();
+  await expect(profiles).toHaveValue('Bedside');
+
+  await deleteButton.click();
+  await expect(confirmGroup).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(confirmGroup).not.toBeVisible();
+  await expect(menu).toBeVisible();
+  await expect(deleteButton).toBeFocused();
+  await expect(profiles).toHaveValue('Bedside');
+
+  await deleteButton.click();
+  await expect(confirmGroup).toBeVisible();
+  await page.getByRole('button', { name: 'Confirm deleting size profile' }).click();
+  await expect(confirmGroup).not.toBeVisible();
   await expect(profiles).toBeDisabled();
   await expect(deleteButton).toBeDisabled();
 
@@ -209,16 +231,345 @@ test('has no vertical overflow on desktop and mobile viewports', async ({ page }
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
   await expect(page.locator('.clock')).toHaveAttribute('data-ready', 'true');
-  const desktopOverflow = await page.evaluate(
-    () => document.documentElement.scrollHeight - window.innerHeight,
-  );
-  expect(desktopOverflow).toBeLessThanOrEqual(0);
+  const desktopOverflow = await page.evaluate(() => {
+    const main = document.querySelector('main');
+    if (!main) {
+      throw new Error('Missing main element');
+    }
+    return {
+      docY: document.documentElement.scrollHeight - window.innerHeight,
+      mainY: main.scrollHeight - main.clientHeight,
+      mainX: main.scrollWidth - main.clientWidth,
+    };
+  });
+  expect(desktopOverflow.docY).toBeLessThanOrEqual(0);
+  expect(desktopOverflow.mainY).toBeLessThanOrEqual(0);
+  expect(desktopOverflow.mainX).toBeLessThanOrEqual(0);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  const mobileOverflow = await page.evaluate(
-    () => document.documentElement.scrollHeight - window.innerHeight,
-  );
-  expect(mobileOverflow).toBeLessThanOrEqual(0);
+  const mobileOverflow = await page.evaluate(() => {
+    const main = document.querySelector('main');
+    if (!main) {
+      throw new Error('Missing main element');
+    }
+    return {
+      docY: document.documentElement.scrollHeight - window.innerHeight,
+      mainY: main.scrollHeight - main.clientHeight,
+      mainX: main.scrollWidth - main.clientWidth,
+    };
+  });
+  expect(mobileOverflow.docY).toBeLessThanOrEqual(0);
+  expect(mobileOverflow.mainY).toBeLessThanOrEqual(0);
+  expect(mobileOverflow.mainX).toBeLessThanOrEqual(0);
+});
+
+test('keeps settings button and menu fixed when horizontal clock overflows viewport', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2025-01-02T03:04:05.000Z') });
+  await page.clock.pauseAt(new Date('2025-01-02T03:04:05.000Z'));
+
+  for (const scenario of [
+    { name: 'desktop', viewport: { width: 1280, height: 720 }, overflowFontSize: 400 },
+    { name: 'mobile', viewport: { width: 390, height: 844 }, overflowFontSize: 160 },
+  ]) {
+    await page.setViewportSize(scenario.viewport);
+    await page.goto('/');
+    await page.evaluate((fontSize) => {
+      localStorage.setItem('clockLayout', 'horizontal');
+      localStorage.setItem(
+        'clockFontSizes',
+        JSON.stringify({
+          stacked: {
+            normal: { shown: 160, hidden: 160 },
+            fullscreen: { shown: 160, hidden: 160 },
+          },
+          horizontal: {
+            normal: { shown: 80, hidden: 80 },
+            fullscreen: { shown: 80, hidden: 80 },
+          },
+        }),
+      );
+      localStorage.setItem(
+        'clockSizeProfiles',
+        JSON.stringify([
+          {
+            name: 'Fit',
+            fontSizes: {
+              stacked: {
+                normal: { shown: 160, hidden: 160 },
+                fullscreen: { shown: 160, hidden: 160 },
+              },
+              horizontal: {
+                normal: { shown: 80, hidden: 80 },
+                fullscreen: { shown: 80, hidden: 80 },
+              },
+            },
+          },
+          {
+            name: 'Wide',
+            fontSizes: {
+              stacked: {
+                normal: { shown: 160, hidden: 160 },
+                fullscreen: { shown: 160, hidden: 160 },
+              },
+              horizontal: {
+                normal: { shown: fontSize, hidden: fontSize },
+                fullscreen: { shown: fontSize, hidden: fontSize },
+              },
+            },
+          },
+        ]),
+      );
+    }, scenario.overflowFontSize);
+    await page.reload();
+    await expect(page.locator('.clock')).toHaveAttribute('data-ready', 'true');
+    await openSettings(page);
+
+    const getPositions = () =>
+      page.evaluate(() => {
+        const button = document.querySelector('.settings-button')?.getBoundingClientRect();
+        const menu = document.querySelector('.settings-menu')?.getBoundingClientRect();
+        if (!button || !menu) {
+          throw new Error('Missing settings controls');
+        }
+        return {
+          docSW: document.documentElement.scrollWidth,
+          docCW: document.documentElement.clientWidth,
+          button: { top: button.top, left: button.left, right: button.right },
+          menu: { top: menu.top, left: menu.left, right: menu.right },
+        };
+      });
+
+    const before = await getPositions();
+    await page.getByRole('combobox', { name: 'Saved size profiles' }).selectOption('Wide');
+
+    const overflowCheck = await page.evaluate(() => {
+      const main = document.querySelector('main');
+      if (!main) {
+        throw new Error('Missing main element');
+      }
+      main.scrollLeft = 200;
+      return {
+        mainOverflowX: main.scrollWidth - main.clientWidth,
+        docSW: document.documentElement.scrollWidth,
+        docCW: document.documentElement.clientWidth,
+      };
+    });
+    expect(overflowCheck.mainOverflowX, scenario.name).toBeGreaterThan(0);
+    expect(overflowCheck.docSW, scenario.name).toBe(overflowCheck.docCW);
+
+    const after = await getPositions();
+    expect(after.button, scenario.name).toEqual(before.button);
+    expect(after.menu, scenario.name).toEqual(before.menu);
+    expect(after.docSW, scenario.name).toBe(after.docCW);
+  }
+});
+
+test('centers the stacked clock vertically and horizontally', async ({ page }) => {
+  await page.clock.install({ time: new Date('2025-01-02T03:04:05.000Z') });
+  await page.clock.pauseAt(new Date('2025-01-02T03:04:05.000Z'));
+
+  for (const scenario of [
+    { name: 'desktop-160-seconds', viewport: { width: 1280, height: 720 }, fontSize: 160, showSeconds: true },
+    { name: 'desktop-240-seconds', viewport: { width: 1280, height: 720 }, fontSize: 240, showSeconds: true },
+    { name: 'desktop-240-no-seconds', viewport: { width: 1280, height: 720 }, fontSize: 240, showSeconds: false },
+    { name: 'mobile-160-seconds', viewport: { width: 390, height: 844 }, fontSize: 160, showSeconds: true },
+    { name: 'mobile-160-no-seconds', viewport: { width: 390, height: 844 }, fontSize: 160, showSeconds: false },
+  ]) {
+    await page.setViewportSize(scenario.viewport);
+    await page.goto('/');
+    await page.evaluate(
+      ({ fontSize, showSeconds }) => {
+        localStorage.setItem('clockLayout', 'stacked');
+        localStorage.setItem('showSeconds', String(showSeconds));
+        localStorage.setItem(
+          'clockFontSizes',
+          JSON.stringify({
+            stacked: {
+              normal: { shown: fontSize, hidden: fontSize },
+              fullscreen: { shown: fontSize, hidden: fontSize },
+            },
+            horizontal: {
+              normal: { shown: 160, hidden: 160 },
+              fullscreen: { shown: 160, hidden: 160 },
+            },
+          }),
+        );
+      },
+      scenario,
+    );
+    await page.reload();
+    await expect(page.locator('.clock')).toHaveAttribute('data-ready', 'true');
+    await expect(page.locator('.clock')).toHaveCSS('opacity', '1');
+
+    const boxGaps = await page.evaluate(() => {
+      const clock = document.querySelector('.clock')?.getBoundingClientRect();
+      if (!clock) {
+        throw new Error('Missing clock element');
+      }
+      return {
+        top: clock.top,
+        bottom: window.innerHeight - clock.bottom,
+        left: clock.left,
+        right: window.innerWidth - clock.right,
+      };
+    });
+    expect(Math.abs(boxGaps.top - boxGaps.bottom), `${scenario.name} box Y`).toBeLessThanOrEqual(2);
+    expect(Math.abs(boxGaps.left - boxGaps.right), `${scenario.name} box X`).toBeLessThanOrEqual(2);
+
+    const png = await page.screenshot();
+    const inkGaps = await page.evaluate(async (b64) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = reject;
+      });
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        throw new Error('Missing canvas context');
+      }
+      ctx.drawImage(img, 0, 0);
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      let minY = canvas.height;
+      let maxY = 0;
+      let minX = canvas.width;
+      let maxX = 0;
+      for (let y = 0; y < canvas.height; y += 1) {
+        for (let x = 0; x < canvas.width; x += 1) {
+          if (x > canvas.width - 80 && y < 80) {
+            continue;
+          }
+          const idx = (y * canvas.width + x) * 4;
+          if (data[idx] > 100 && data[idx + 1] > 50 && data[idx + 2] < 50) {
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+          }
+        }
+      }
+      return {
+        top: minY,
+        bottom: canvas.height - 1 - maxY,
+        left: minX,
+        right: canvas.width - 1 - maxX,
+      };
+    }, png.toString('base64'));
+    expect(Math.abs(inkGaps.top - inkGaps.bottom), `${scenario.name} ink Y`).toBeLessThanOrEqual(2);
+    expect(Math.abs(inkGaps.left - inkGaps.right), `${scenario.name} ink X`).toBeLessThanOrEqual(2);
+  }
+});
+
+test('does not leave scrollbars when switching from an overflowing profile back to a fitting profile', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2025-01-02T03:04:05.000Z') });
+  await page.clock.pauseAt(new Date('2025-01-02T03:04:05.000Z'));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.addInitScript(() => {
+    const profiles = [
+      {
+        name: 'Fit',
+        fontSizes: {
+          stacked: {
+            normal: { shown: 240, hidden: 240 },
+            fullscreen: { shown: 240, hidden: 240 },
+          },
+          horizontal: {
+            normal: { shown: 304, hidden: 304 },
+            fullscreen: { shown: 304, hidden: 304 },
+          },
+        },
+      },
+      {
+        name: 'Overflow',
+        fontSizes: {
+          stacked: {
+            normal: { shown: 350, hidden: 350 },
+            fullscreen: { shown: 350, hidden: 350 },
+          },
+          horizontal: {
+            normal: { shown: 450, hidden: 450 },
+            fullscreen: { shown: 450, hidden: 450 },
+          },
+        },
+      },
+    ];
+    localStorage.setItem('clockSizeProfiles', JSON.stringify(profiles));
+    localStorage.setItem('clockFontSizes', JSON.stringify(profiles[0].fontSizes));
+    localStorage.setItem('clockLayout', 'horizontal');
+  });
+
+  await page.goto('/');
+  await expect(page.locator('.clock')).toHaveAttribute('data-ready', 'true');
+  await openSettings(page);
+
+  const profiles = page.getByRole('combobox', { name: 'Saved size profiles' });
+  const getMainMetrics = () =>
+    page.evaluate(() => {
+      const main = document.querySelector('main');
+      if (!main) {
+        throw new Error('Missing main element');
+      }
+      return {
+        scrollWidth: main.scrollWidth,
+        clientWidth: main.clientWidth,
+        scrollHeight: main.scrollHeight,
+        clientHeight: main.clientHeight,
+        scrollLeft: main.scrollLeft,
+        scrollTop: main.scrollTop,
+      };
+    });
+
+  // Horizontal layout
+  let metrics = await getMainMetrics();
+  expect(metrics.scrollWidth).toBe(metrics.clientWidth);
+  expect(metrics.scrollHeight).toBe(metrics.clientHeight);
+
+  await profiles.selectOption('Overflow');
+  await page.evaluate(() => {
+    const main = document.querySelector('main');
+    if (main) {
+      main.scrollTo(150, 0);
+    }
+  });
+  metrics = await getMainMetrics();
+  expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth);
+
+  await profiles.selectOption('Fit');
+  metrics = await getMainMetrics();
+  expect(metrics.scrollWidth).toBe(metrics.clientWidth);
+  expect(metrics.scrollHeight).toBe(metrics.clientHeight);
+  expect(metrics.scrollLeft).toBe(0);
+  expect(metrics.scrollTop).toBe(0);
+
+  // Stacked layout
+  await page.getByRole('button', { name: 'Stacked clock layout' }).click();
+  metrics = await getMainMetrics();
+  expect(metrics.scrollWidth).toBe(metrics.clientWidth);
+  expect(metrics.scrollHeight).toBe(metrics.clientHeight);
+
+  await profiles.selectOption('Overflow');
+  await page.evaluate(() => {
+    const main = document.querySelector('main');
+    if (main) {
+      main.scrollTo(0, 150);
+    }
+  });
+  metrics = await getMainMetrics();
+  expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
+
+  await profiles.selectOption('Fit');
+  metrics = await getMainMetrics();
+  expect(metrics.scrollWidth).toBe(metrics.clientWidth);
+  expect(metrics.scrollHeight).toBe(metrics.clientHeight);
+  expect(metrics.scrollLeft).toBe(0);
+  expect(metrics.scrollTop).toBe(0);
 });
 
 test('keeps the settings menu open while typing a profile name', async ({ page }) => {

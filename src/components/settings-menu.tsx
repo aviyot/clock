@@ -1,10 +1,11 @@
 'use client';
 
-import type { RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import type { ClockLayout, ClockSizeProfile } from '../lib/clock-storage';
 
 type SettingsMenuProps = {
   menuRef: RefObject<HTMLElement | null>;
+  deleteButtonRef: RefObject<HTMLButtonElement | null>;
   fontSize: number;
   minFontSize: number;
   fontSizeStep: number;
@@ -13,6 +14,7 @@ type SettingsMenuProps = {
   savedProfiles: ClockSizeProfile[];
   selectedProfileName: string;
   profileName: string;
+  pendingDeleteProfile: string | null;
   isScreenAwake: boolean;
   isScreenBusy: boolean;
   isFullscreen: boolean;
@@ -21,7 +23,9 @@ type SettingsMenuProps = {
   onSelectLayout: (layout: ClockLayout) => void;
   onToggleSeconds: () => void;
   onSelectProfile: (name: string) => void;
-  onDeleteProfile: (name: string) => void;
+  onRequestDeleteProfile: (name: string) => void;
+  onConfirmDeleteProfile: () => void;
+  onCancelDeleteProfile: () => void;
   onProfileNameChange: (name: string) => void;
   onSaveProfile: () => void;
   onToggleWakeLock: () => void;
@@ -30,6 +34,7 @@ type SettingsMenuProps = {
 
 export function SettingsMenu({
   menuRef,
+  deleteButtonRef,
   fontSize,
   minFontSize,
   fontSizeStep,
@@ -38,6 +43,7 @@ export function SettingsMenu({
   savedProfiles,
   selectedProfileName,
   profileName,
+  pendingDeleteProfile,
   isScreenAwake,
   isScreenBusy,
   isFullscreen,
@@ -46,12 +52,23 @@ export function SettingsMenu({
   onSelectLayout,
   onToggleSeconds,
   onSelectProfile,
-  onDeleteProfile,
+  onRequestDeleteProfile,
+  onConfirmDeleteProfile,
+  onCancelDeleteProfile,
   onProfileNameChange,
   onSaveProfile,
   onToggleWakeLock,
   onToggleFullscreen,
 }: SettingsMenuProps) {
+  const cancelDeleteButtonRef = useRef<HTMLButtonElement | null>(null);
+  const isConfirmingDelete =
+    pendingDeleteProfile !== null && pendingDeleteProfile === selectedProfileName;
+
+  useEffect(() => {
+    if (isConfirmingDelete) {
+      cancelDeleteButtonRef.current?.focus();
+    }
+  }, [isConfirmingDelete]);
   return (
     <section
       id="clock-settings"
@@ -141,15 +158,46 @@ export function SettingsMenu({
             ))}
           </select>
           <button
+            ref={deleteButtonRef}
             type="button"
             className="profile-delete"
-            onClick={() => onDeleteProfile(selectedProfileName)}
-            disabled={selectedProfileName === ''}
+            onClick={() => onRequestDeleteProfile(selectedProfileName)}
+            disabled={selectedProfileName === '' || isConfirmingDelete}
             aria-label="Delete size profile"
           >
             DELETE
           </button>
         </div>
+        {isConfirmingDelete && (
+          <div
+            className="profile-confirm"
+            role="group"
+            aria-label={`Confirm deleting ${pendingDeleteProfile}`}
+          >
+            <p className="profile-confirm-text">
+              Delete &ldquo;{pendingDeleteProfile}&rdquo;?
+            </p>
+            <div className="profile-confirm-actions">
+              <button
+                ref={cancelDeleteButtonRef}
+                type="button"
+                className="profile-confirm-cancel"
+                aria-label="Cancel deleting size profile"
+                onClick={onCancelDeleteProfile}
+              >
+                CANCEL
+              </button>
+              <button
+                type="button"
+                className="profile-confirm-delete"
+                aria-label="Confirm deleting size profile"
+                onClick={onConfirmDeleteProfile}
+              >
+                CONFIRM
+              </button>
+            </div>
+          </div>
+        )}
         <form
           className="profile-row"
           onSubmit={(event) => {

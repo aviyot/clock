@@ -12,19 +12,23 @@ select {
   user-select: text;
 }
 
-html,
-body {
+html {
   margin: 0;
   padding: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
   background-color: black;
   color: orange;
-  display: flex;
-  justify-content: center;
-  min-height: 100vh;
-  min-height: 100dvh;
   font-family:
     system-ui,
     -apple-system,
@@ -37,17 +41,18 @@ body {
 
 main {
   display: flex;
-  justify-content: center;
-  align-items: center;
   width: 100%;
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: 100%;
+  overflow: auto;
 }
 
 .clock {
   display: flex;
   flex-direction: column;
-  padding: 0;
+  align-items: center;
+  margin: auto;
+  padding: 0.04em 0.02em;
+  overflow: clip;
   border: 0;
   background: transparent;
   color: inherit;
@@ -72,13 +77,27 @@ main {
 }
 
 .clock > span {
-  flex: 1 1 0;
+  flex: 0 0 auto;
+}
+
+@supports (text-box: trim-both cap alphabetic) {
+  .clock {
+    gap: 0.24em;
+  }
+
+  .clock.horizontal {
+    gap: 0.12em;
+  }
+
+  .clock > span {
+    text-box: trim-both cap alphabetic;
+  }
 }
 
 .clock.horizontal > .clock-separator {
   flex: 0 0 auto;
   opacity: 0.72;
-  transform: translateY(-0.06em);
+  transform: translateY(-0.08em);
 }
 
 .settings-button {
@@ -284,6 +303,61 @@ main {
   opacity: 0.45;
 }
 
+.profile-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgb(255 165 0 / 55%);
+  border-radius: 6px;
+  background-color: #14110b;
+}
+
+.profile-confirm-text {
+  margin: 0;
+  color: #f5d9ad;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.profile-confirm-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.profile-confirm-cancel,
+.profile-confirm-delete {
+  flex: 1;
+  min-height: 36px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.profile-confirm-cancel {
+  border: 1px solid rgb(255 165 0 / 45%);
+  background-color: rgb(255 165 0 / 8%);
+  color: inherit;
+}
+
+.profile-confirm-cancel:hover {
+  background-color: orange;
+  color: black;
+}
+
+.profile-confirm-delete {
+  border: 1px solid #f87171;
+  background-color: rgb(248 113 113 / 18%);
+  color: #fecaca;
+}
+
+.profile-confirm-delete:hover {
+  background-color: #f87171;
+  color: black;
+}
+
 .settings-button:focus-visible,
 .font-size-button:focus-visible,
 .layout-tab:focus-visible,
@@ -294,6 +368,8 @@ main {
 .profile-row > select:focus-visible,
 .profile-action:focus-visible,
 .profile-delete:focus-visible,
+.profile-confirm-cancel:focus-visible,
+.profile-confirm-delete:focus-visible,
 .status-alert-dismiss:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
