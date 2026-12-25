@@ -5,13 +5,12 @@ import { SettingsMenu } from '../components/settings-menu';
 import {
   FONT_SIZE_STEP,
   MIN_FONT_SIZE,
+  areFontSizesEqual,
   clampFontSize,
-  cloneClockLayouts,
   cloneFontSizes,
   createDefaultClockLayouts,
   createDefaultFontSizes,
   deleteSizeProfile as removeSizeProfile,
-  doesProfileMatchSettings,
   findProfileByName,
   loadClockSettings,
   resolveFontSize,
@@ -340,10 +339,7 @@ export default function ClockPage() {
   }
 
   function commitSaveSizeProfile(name: string, isOverwrite: boolean) {
-    const nextProfiles = upsertSizeProfile(savedProfiles, name, fontSizes, {
-      clockLayouts,
-      showSeconds,
-    });
+    const nextProfiles = upsertSizeProfile(savedProfiles, name, fontSizes);
     if (!saveSizeProfiles(nextProfiles)) {
       showStatusMessage('Unable to save the clock size profile.');
       return;
@@ -433,17 +429,6 @@ export default function ClockPage() {
       return;
     }
 
-    if (profile.clockLayouts !== undefined) {
-      const nextLayouts = cloneClockLayouts(profile.clockLayouts);
-      setClockLayouts(nextLayouts);
-      saveClockLayouts(nextLayouts);
-    }
-
-    if (profile.showSeconds !== undefined) {
-      setShowSeconds(profile.showSeconds);
-      saveShowSeconds(profile.showSeconds);
-    }
-
     setFontSizes(nextFontSizes);
     resetScrollPosition();
     showStatusMessage(`Reverted profile "${profile.name}".`);
@@ -475,17 +460,6 @@ export default function ClockPage() {
     if (!saveFontSizes(nextFontSizes)) {
       showStatusMessage('Unable to apply the clock size profile.');
       return;
-    }
-
-    if (profile.clockLayouts !== undefined) {
-      const nextLayouts = cloneClockLayouts(profile.clockLayouts);
-      setClockLayouts(nextLayouts);
-      saveClockLayouts(nextLayouts);
-    }
-
-    if (profile.showSeconds !== undefined) {
-      setShowSeconds(profile.showSeconds);
-      saveShowSeconds(profile.showSeconds);
     }
 
     clearStatusMessage();
@@ -578,11 +552,7 @@ export default function ClockPage() {
     ) ?? null;
   const isProfileModified =
     selectedProfile !== null &&
-    !doesProfileMatchSettings(selectedProfile, {
-      fontSizes,
-      clockLayouts,
-      showSeconds,
-    });
+    !areFontSizesEqual(selectedProfile.fontSizes, fontSizes);
   const displayedTime = showSeconds
     ? `${hours}:${minutes}:${seconds}`
     : `${hours}:${minutes}`;

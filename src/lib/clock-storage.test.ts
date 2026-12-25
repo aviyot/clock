@@ -7,7 +7,6 @@ import {
   createDefaultClockLayouts,
   createDefaultFontSizes,
   deleteSizeProfile,
-  doesProfileMatchSettings,
   findMatchingProfileName,
   findProfileByName,
   loadClockSettings,
@@ -213,19 +212,7 @@ test('migrates v1 layout-only clockFontSizes and profiles into independent portr
   assert.deepEqual(loaded.fontSizes.landscape, v1Sizes);
   assert.equal(loaded.savedProfiles.length, 1);
   assert.equal(loaded.savedProfiles[0].name, 'Classic');
-  assert.equal(loaded.savedProfiles[0].clockLayouts, undefined);
-  assert.equal(loaded.savedProfiles[0].showSeconds, undefined);
   assert.equal(loaded.selectedProfileName, 'Classic');
-
-  // Legacy size-only profile matches regardless of layout/seconds
-  assert.equal(
-    doesProfileMatchSettings(loaded.savedProfiles[0], {
-      fontSizes: loaded.fontSizes,
-      clockLayouts: { portrait: 'horizontal', landscape: 'stacked' },
-      showSeconds: false,
-    }),
-    true,
-  );
 
   // Mutating portrait does not affect landscape
   loaded.fontSizes.portrait.stacked.normal.shown = 220;
@@ -236,7 +223,7 @@ test('migrates v1 layout-only clockFontSizes and profiles into independent portr
   );
 });
 
-test('readSavedProfiles validates full profiles, trims names, deduplicates case-insensitively, and clamps sizes', () => {
+test('readSavedProfiles ignores extra layout/seconds fields, trims names, deduplicates case-insensitively, and clamps sizes', () => {
   const deskSizes = createDefaultFontSizes(160);
   deskSizes.portrait.stacked.normal.shown = 8;
   const dupSizes = createDefaultFontSizes(192);
@@ -255,12 +242,6 @@ test('readSavedProfiles validates full profiles, trims names, deduplicates case-
         { name: 'desk', fontSizes: dupSizes },
         { name: '   ', fontSizes: dupSizes },
         { name: 'Broken', fontSizes: invalidSizes },
-        {
-          name: 'BadLayout',
-          fontSizes: dupSizes,
-          clockLayouts: { portrait: 'stacked', landscape: 'warp' },
-        },
-        { name: 'BadSeconds', fontSizes: dupSizes, showSeconds: 'yes' },
         'not-an-object',
       ]),
     );
@@ -270,26 +251,19 @@ test('readSavedProfiles validates full profiles, trims names, deduplicates case-
     assert.equal(profiles[0].name, 'Desk');
     assert.equal(profiles[0].fontSizes.portrait.stacked.normal.shown, MIN_FONT_SIZE);
     assert.equal(profiles[0].fontSizes.landscape.stacked.normal.shown, 160);
-    assert.deepEqual(profiles[0].clockLayouts, {
-      portrait: 'stacked',
-      landscape: 'horizontal',
-    });
-    assert.equal(profiles[0].showSeconds, false);
+    assert.deepEqual(Object.keys(profiles[0]).sort(), ['fontSizes', 'name']);
   });
 });
 
 test('persists selectedClockProfile to disambiguate identical profiles', () => {
   const sizes = createDefaultFontSizes(168);
-  const layouts = { portrait: 'stacked' as const, landscape: 'horizontal' as const };
   const profiles = [
-    { name: 'First', fontSizes: sizes, clockLayouts: layouts, showSeconds: true },
-    { name: 'Second', fontSizes: sizes, clockLayouts: layouts, showSeconds: true },
+    { name: 'First', fontSizes: sizes },
+    { name: 'Second', fontSizes: sizes },
   ];
 
   const storage = createMemoryStorage({
     clockFontSizes: JSON.stringify(sizes),
-    clockLayouts: JSON.stringify(layouts),
-    showSeconds: 'true',
     clockSizeProfiles: JSON.stringify(profiles),
     selectedClockProfile: 'Second',
   });
@@ -308,58 +282,26 @@ test('persists selectedClockProfile to disambiguate identical profiles', () => {
 
 test('upsertSizeProfile, findProfileByName, deleteSizeProfile, and findMatchingProfileName work cleanly with isolation', () => {
   const baseSizes = createDefaultFontSizes(DEFAULT_FONT_SIZE);
-  const baseLayouts: { portrait: 'stacked' | 'horizontal'; landscape: 'stacked' | 'horizontal' } = {
-    portrait: 'stacked',
-    landscape: 'horizontal',
-  };
   const updatedSizes = createDefaultFontSizes(176);
 
-  const first = upsertSizeProfile([], '  Desk ', baseSizes, {
-    clockLayouts: baseLayouts,
-    showSeconds: false,
-  });
+  const first = upsertSizeProfile([], '  Desk ', baseSizes);
   assert.equal(first.length, 1);
   assert.equal(first[0].name, 'Desk');
   assert.equal(findProfileByName(first, 'DESK')?.name, 'Desk');
 
-  // Mutating caller objects does not affect saved profile
+  // Mutating caller object does not affect saved profile
   baseSizes.portrait.stacked.normal.shown = 300;
-  baseLayouts.landscape = 'stacked';
   assert.equal(first[0].fontSizes.portrait.stacked.normal.shown, DEFAULT_FONT_SIZE);
-  assert.equal(first[0].clockLayouts?.landscape, 'horizontal');
 
   // Case-insensitive overwrite moves updated profile to front
-  const second = upsertSizeProfile(first, 'Night', updatedSizes, {
-    clockLayouts: createDefaultClockLayouts(),
-    showSeconds: true,
-  });
-  const overwritten = upsertSizeProfile(second, 'desk', updatedSizes, {
-    clockLayouts: createDefaultClockLayouts(),
-    showSeconds: true,
-  });
+  const second = upsertSizeProfile(first, 'Night', updatedSizes);
+  const overwritten = upsertSizeProfile(second, 'desk', updatedSizes);
   assert.deepEqual(
     overwritten.map((p) => p.name),
     ['desk', 'Night'],
   );
 
-  assert.equal(
-    findMatchingProfileName(
-      overwritten,
-      updatedSizes,
-      createDefaultClockLayouts(),
-      true,
-    ),
-    'desk',
-  );
-  assert.equal(
-    findMatchingProfileName(
-      overwritten,
-      updatedSizes,
-      createDefaultClockLayouts(),
-      false,
-    ),
-    '',
-  );
+  assert.equal(findMatchingProfileName(overwritten, updatedSizes), 'desk');
   const portraitChanged = createDefaultFontSizes(176);
   portraitChanged.portrait.stacked.normal.shown = 180;
   assert.equal(findMatchingProfileName(overwritten, portraitChanged), '');

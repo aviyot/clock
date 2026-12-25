@@ -16,8 +16,6 @@ export type FontSizes = Record<ScreenOrientationMode, LayoutFontSizes>;
 export type ClockSizeProfile = {
   name: string;
   fontSizes: FontSizes;
-  clockLayouts?: ClockLayouts;
-  showSeconds?: boolean;
 };
 export type ClockSettingsState = {
   fontSizes: FontSizes;
@@ -176,39 +174,13 @@ export function areFontSizesEqual(a: FontSizes, b: FontSizes): boolean {
   return true;
 }
 
-export function doesProfileMatchSettings(
-  profile: ClockSizeProfile,
-  settings: {
-    fontSizes: FontSizes;
-    clockLayouts: ClockLayouts;
-    showSeconds: boolean;
-  },
-): boolean {
-  return (
-    areFontSizesEqual(profile.fontSizes, settings.fontSizes) &&
-    (profile.clockLayouts === undefined ||
-      areClockLayoutsEqual(profile.clockLayouts, settings.clockLayouts)) &&
-    (profile.showSeconds === undefined ||
-      profile.showSeconds === settings.showSeconds)
-  );
-}
-
 export function findMatchingProfileName(
   profiles: ClockSizeProfile[],
   fontSizes: FontSizes,
-  clockLayouts?: ClockLayouts,
-  showSeconds?: boolean,
 ): string {
-  const match = profiles.find((profile) => {
-    if (clockLayouts !== undefined && showSeconds !== undefined) {
-      return doesProfileMatchSettings(profile, {
-        fontSizes,
-        clockLayouts,
-        showSeconds,
-      });
-    }
-    return areFontSizesEqual(profile.fontSizes, fontSizes);
-  });
+  const match = profiles.find((profile) =>
+    areFontSizesEqual(profile.fontSizes, fontSizes),
+  );
   return match?.name ?? '';
 }
 
@@ -229,19 +201,12 @@ export function upsertSizeProfile(
   profiles: ClockSizeProfile[],
   rawName: string,
   fontSizes: FontSizes,
-  options?: { clockLayouts?: ClockLayouts; showSeconds?: boolean },
 ): ClockSizeProfile[] {
   const name = rawName.trim();
   const normalizedName = name.toLowerCase();
   const nextProfile: ClockSizeProfile = {
     name,
     fontSizes: cloneFontSizes(fontSizes),
-    ...(options?.clockLayouts !== undefined
-      ? { clockLayouts: cloneClockLayouts(options.clockLayouts) }
-      : {}),
-    ...(options?.showSeconds !== undefined
-      ? { showSeconds: options.showSeconds }
-      : {}),
   };
   return [
     nextProfile,
@@ -398,30 +363,6 @@ export function readSavedProfiles(
           continue;
         }
 
-        let clockLayouts: ClockLayouts | undefined;
-        if ('clockLayouts' in item && item.clockLayouts !== undefined) {
-          if (!isClockLayouts(item.clockLayouts)) {
-            ignoredCount += 1;
-            continue;
-          }
-          clockLayouts = cloneClockLayouts(item.clockLayouts);
-        } else if ('clockLayout' in item && item.clockLayout !== undefined) {
-          if (!isClockLayout(item.clockLayout)) {
-            ignoredCount += 1;
-            continue;
-          }
-          clockLayouts = createDefaultClockLayouts(item.clockLayout);
-        }
-
-        let showSeconds: boolean | undefined;
-        if ('showSeconds' in item && item.showSeconds !== undefined) {
-          if (typeof item.showSeconds !== 'boolean') {
-            ignoredCount += 1;
-            continue;
-          }
-          showSeconds = item.showSeconds;
-        }
-
         const name = item.name.trim();
         const normalizedName = name.toLowerCase();
         if (seen.has(normalizedName)) {
@@ -433,8 +374,6 @@ export function readSavedProfiles(
         profiles.push({
           name,
           fontSizes: normalizedFontSizes,
-          ...(clockLayouts !== undefined ? { clockLayouts } : {}),
-          ...(showSeconds !== undefined ? { showSeconds } : {}),
         });
       }
 
@@ -568,8 +507,6 @@ export function loadClockSettings(storage: StorageReader): ClockSettingsState {
       defaults.selectedProfileName = findMatchingProfileName(
         defaults.savedProfiles,
         defaults.fontSizes,
-        defaults.clockLayouts,
-        defaults.showSeconds,
       );
     } else if (
       savedSelectedProfile !== '' &&
