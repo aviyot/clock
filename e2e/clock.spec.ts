@@ -6,6 +6,7 @@ async function openSettings(page: Page) {
 
 test('displays local time and updates at the next second', async ({ page }) => {
   await page.clock.install({ time: new Date('2025-01-02T03:04:59.000Z') });
+  await page.clock.pauseAt(new Date('2025-01-02T03:04:59.000Z'));
   await page.goto('/');
 
   const digits = page.locator('.clock > span:not(.clock-separator)');
@@ -16,6 +17,7 @@ test('displays local time and updates at the next second', async ({ page }) => {
 
 test('separates the time components in horizontal layout', async ({ page }) => {
   await page.clock.install({ time: new Date('2025-01-02T03:04:05.000Z') });
+  await page.clock.pauseAt(new Date('2025-01-02T03:04:05.000Z'));
   await page.goto('/');
   await openSettings(page);
 
@@ -43,6 +45,7 @@ test('allows font sizes above the former horizontal layout limit', async ({ page
 
 test('hides seconds and preserves a separate font size for that mode', async ({ page }) => {
   await page.clock.install({ time: new Date('2025-01-02T03:04:05.000Z') });
+  await page.clock.pauseAt(new Date('2025-01-02T03:04:05.000Z'));
   await page.goto('/');
   await openSettings(page);
 
@@ -98,7 +101,7 @@ test('saves and applies named size profiles across display modes', async ({ page
   await expect(profiles).toHaveValue('Desk');
   await decrease.click();
   await expect(clock).toHaveCSS('font-size', '160px');
-  await profiles.selectOption('');
+  await expect(profiles).toHaveValue('');
   await profiles.selectOption('Desk');
   await expect(clock).toHaveCSS('font-size', '164px');
 
@@ -110,7 +113,7 @@ test('saves and applies named size profiles across display modes', async ({ page
   await expect(clock).toHaveCSS('font-size', '156px');
   await profiles.selectOption('Desk');
   await increase.click();
-  await profiles.selectOption('');
+  await expect(profiles).toHaveValue('');
   await profiles.selectOption('Desk');
   await expect(clock).toHaveCSS('font-size', '156px');
   await page.getByRole('button', { name: 'Horizontal clock layout' }).click();
@@ -118,6 +121,104 @@ test('saves and applies named size profiles across display modes', async ({ page
   await expect(clock).toHaveCSS('font-size', '164px');
   await secondsToggle.click();
   await expect(clock).toHaveCSS('font-size', '164px');
+});
+
+test('deletes a saved size profile and persists removal', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await openSettings(page);
+
+  const profiles = page.getByRole('combobox', { name: 'Saved size profiles' });
+  const deleteButton = page.getByRole('button', { name: 'Delete size profile' });
+  const profileName = page.getByRole('textbox', { name: 'Profile name' });
+  const saveButton = page.getByRole('button', { name: 'Save size profile' });
+
+  await expect(deleteButton).toBeDisabled();
+  await profileName.fill('Bedside');
+  await saveButton.click();
+  await expect(profiles).toHaveValue('Bedside');
+  await expect(deleteButton).toBeEnabled();
+
+  await deleteButton.click();
+  await expect(profiles).toBeDisabled();
+  await expect(deleteButton).toBeDisabled();
+
+  await page.reload();
+  await openSettings(page);
+  await expect(profiles).toBeDisabled();
+  await expect(profiles.locator('option')).toHaveCount(1);
+});
+
+test('clamps font size at minimum and recovers from corrupted storage', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded-corrupt-storage') === '1') {
+      return;
+    }
+    sessionStorage.setItem('seeded-corrupt-storage', '1');
+    localStorage.setItem('clockFontSizes', '{invalid-json');
+    localStorage.setItem('fontSize:stacked:normal:shown', '-12');
+    localStorage.setItem('clockLayout', 'diagonal');
+    localStorage.setItem('showSeconds', 'maybe');
+  });
+  await page.goto('/');
+  await openSettings(page);
+
+  const clock = page.locator('.clock');
+  const decrease = page.getByRole('button', { name: 'Decrease font size' });
+  await expect(clock).toHaveCSS('font-size', '160px');
+  await expect(clock).not.toHaveClass(/horizontal/);
+  await expect(page.getByRole('button', { name: 'Show seconds' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  await page.evaluate(() => {
+    localStorage.setItem('fontSize:stacked:normal:shown', '20');
+    localStorage.removeItem('clockFontSizes');
+  });
+  await page.reload();
+  await openSettings(page);
+  await expect(clock).toHaveCSS('font-size', '20px');
+  await expect(decrease).toBeEnabled();
+  await decrease.click();
+  await expect(clock).toHaveCSS('font-size', '16px');
+  await expect(decrease).toBeDisabled();
+});
+
+test('closes the settings menu with Escape and outside click', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+
+  const settings = page.getByRole('button', { name: 'Settings', exact: true });
+  const menu = page.getByRole('region', { name: 'Clock settings' });
+
+  await settings.click();
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).not.toBeVisible();
+  await expect(settings).toBeFocused();
+
+  await settings.click();
+  await expect(menu).toBeVisible();
+  await page.mouse.click(20, 20);
+  await expect(menu).not.toBeVisible();
+});
+
+test('has no vertical overflow on desktop and mobile viewports', async ({ page }) => {
+  await page.clock.install({ time: new Date('2025-01-02T03:04:05.000Z') });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  await expect(page.locator('.clock')).toHaveAttribute('data-ready', 'true');
+  const desktopOverflow = await page.evaluate(
+    () => document.documentElement.scrollHeight - window.innerHeight,
+  );
+  expect(desktopOverflow).toBeLessThanOrEqual(0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileOverflow = await page.evaluate(
+    () => document.documentElement.scrollHeight - window.innerHeight,
+  );
+  expect(mobileOverflow).toBeLessThanOrEqual(0);
 });
 
 test('keeps the settings menu open while typing a profile name', async ({ page }) => {
@@ -370,12 +471,11 @@ test('reports when screen wake lock is unavailable', async ({ page }) => {
   await page.goto('/');
   await openSettings(page);
 
-  const dialog = page.waitForEvent('dialog');
-  const click = page.getByRole('button', { name: 'Keep screen awake' }).click();
-  const message = await dialog;
-  expect(message.message()).toContain('not supported');
-  await message.accept();
-  await click;
+  await page.getByRole('button', { name: 'Keep screen awake' }).click();
+  const alert = page.locator('.status-alert[role="alert"]');
+  await expect(alert).toContainText('not supported');
+  await page.getByRole('button', { name: 'Dismiss notification' }).click();
+  await expect(alert).not.toBeVisible();
 });
 
 test('reports a denied wake-lock request', async ({ page }) => {
@@ -393,13 +493,92 @@ test('reports a denied wake-lock request', async ({ page }) => {
   await openSettings(page);
 
   const screenToggle = page.getByRole('button', { name: 'Keep screen awake' });
-  const dialog = page.waitForEvent('dialog');
-  const click = screenToggle.click();
-  const message = await dialog;
-  expect(message.message()).toContain('Unable to keep the screen awake');
-  await message.accept();
-  await click;
+  await screenToggle.click();
+  const alert = page.locator('.status-alert[role="alert"]');
+  await expect(alert).toContainText('Unable to keep the screen awake');
   await expect(screenToggle).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('locks orientation to match layout and preserves manually enabled wake lock', async ({ page }) => {
+  await page.addInitScript(() => {
+    const lockedOrientations: string[] = [];
+    (window as unknown as { __lockedOrientations: string[] }).__lockedOrientations =
+      lockedOrientations;
+
+    let fullscreenElement: Element | null = null;
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      get: () => fullscreenElement,
+    });
+    Element.prototype.requestFullscreen = async function () {
+      fullscreenElement = document.documentElement;
+      document.dispatchEvent(new Event('fullscreenchange'));
+    };
+    document.exitFullscreen = async () => {
+      fullscreenElement = null;
+      document.dispatchEvent(new Event('fullscreenchange'));
+    };
+    Object.defineProperty(screen, 'orientation', {
+      configurable: true,
+      value: {
+        lock: async (orientation: string) => {
+          lockedOrientations.push(orientation);
+        },
+        unlock: () => {},
+      },
+    });
+    Object.defineProperty(navigator, 'wakeLock', {
+      configurable: true,
+      value: {
+        request: async () => {
+          const events = new EventTarget();
+          let released = false;
+          return {
+            addEventListener: events.addEventListener.bind(events),
+            get released() {
+              return released;
+            },
+            release: async () => {
+              released = true;
+              events.dispatchEvent(new Event('release'));
+            },
+          };
+        },
+      },
+    });
+  });
+  await page.goto('/');
+  await openSettings(page);
+
+  const screenToggle = page.getByRole('button', { name: 'Keep screen awake' });
+  const fullscreenToggle = page.getByRole('button', { name: 'Fullscreen' });
+  await screenToggle.click();
+  await expect(screenToggle).toHaveAttribute('aria-pressed', 'true');
+
+  await fullscreenToggle.click();
+  await expect(fullscreenToggle).toHaveAttribute('aria-pressed', 'true');
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { __lockedOrientations: string[] })
+          .__lockedOrientations,
+    ),
+  ).toEqual(['portrait']);
+
+  await page.getByRole('button', { name: 'Horizontal clock layout' }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __lockedOrientations: string[] })
+            .__lockedOrientations,
+      ),
+    )
+    .toEqual(['portrait', 'landscape']);
+
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(fullscreenToggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(screenToggle).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('reacquires wake lock when fullscreen starts during a release', async ({ page }) => {

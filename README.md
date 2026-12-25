@@ -1,12 +1,13 @@
 # Fullscreen digital clock
 
 A Next.js digital clock that displays local time, works offline after the first
-visit, and can be installed as a progressive web app. Click the clock to show
-the controls or use the menu in the top-right corner. The menu lets you change
-the font size and clock layout, show or hide seconds, keep the screen awake,
-and enter fullscreen. The clock can display its hours, minutes, and seconds
-stacked or in one row; font sizes are saved independently for each display mode.
-Named size profiles can save and restore font sizes across all display modes.
+visit, and can be installed as a progressive web app. Open the controls using
+the menu button in the top-right corner, and close them with the same button,
+`Escape`, or by clicking outside the menu. The menu lets you change the font
+size and clock layout, show or hide seconds, keep the screen awake, and enter
+fullscreen. The clock can display its hours, minutes, and seconds stacked or in
+one row; font sizes are saved independently for each display mode. Named size
+profiles can save, restore, and delete font sizes across all display modes.
 
 ## Development
 
@@ -14,18 +15,20 @@ Node.js 20.9 or newer is required.
 
 ```sh
 npm install
-npm start
+npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). `npm run dev` also starts
-the development server.
+Open [http://localhost:3000](http://localhost:3000).
 
 ## Production and deployment
 
 ```sh
 npm run build
-npm run serve -- --listen 3001
+npm start -- --listen 3001
 ```
+
+`npm run serve -- --listen 3001` is also available as an alias for serving
+`out/`.
 
 The build produces a static site in `out/`, which can also be deployed to any
 static web host. The service worker is enabled only in production. Offline
@@ -51,8 +54,10 @@ needed before the Next.js version appears.
 ```sh
 npm run lint
 npm run typecheck
+npm run test:unit
 npx playwright install chromium
 npm test
 ```
 
-The browser tests build and serve the production export before running.
+`npm test` runs the unit tests, builds the production export, and runs the
+Playwright browser tests against the served export.
