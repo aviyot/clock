@@ -14,8 +14,8 @@ profiles can save, restore, and delete font sizes across all display modes.
 Node.js 20.9 or newer is required.
 
 ```sh
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
@@ -23,11 +23,11 @@ Open [http://localhost:3000](http://localhost:3000).
 ## Production and deployment
 
 ```sh
-npm run build
-npm start -- --listen 3001
+pnpm build
+pnpm start --listen 3001
 ```
 
-`npm run serve -- --listen 3001` is also available as an alias for serving
+`pnpm serve --listen 3001` is also available as an alias for serving
 `out/`.
 
 The build produces a static site in `out/`, which can also be deployed to any
@@ -52,12 +52,12 @@ needed before the Next.js version appears.
 ## Checks
 
 ```sh
-npm run lint
-npm run typecheck
-npm run test:unit
-npx playwright install chromium
-npm test
+pnpm lint
+pnpm typecheck
+pnpm test:unit
+pnpm exec playwright install chromium
+pnpm test
 ```
 
-`npm test` runs the unit tests, builds the production export, and runs the
+`pnpm test` runs the unit tests, builds the production export, and runs the
 Playwright browser tests against the served export.

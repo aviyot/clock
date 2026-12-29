@@ -13,8 +13,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test:unit": "node --test src/lib/clock-storage.test.ts",
-    "test": "npm run test:unit && npm run build && playwright test",
-    "e2e": "npm test"
+    "test": "pnpm test:unit && pnpm build && playwright test",
+    "e2e": "pnpm test"
   },
   "dependencies": {
     "next": "16.5.0",
