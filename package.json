@@ -17,6 +17,7 @@
     "e2e": "pnpm test"
   },
   "dependencies": {
+    "@vercel/analytics": "2.0.1",
     "next": "16.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
