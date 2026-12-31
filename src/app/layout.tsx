@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import './globals.css';
-import { Analytics } from "@vercel/analytics/next";
+import { CustomAnalytics } from "./custom-analytics";
 
 export const metadata: Metadata = {
   title: 'Clock',
@@ -28,7 +28,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <noscript>
           Please enable JavaScript to continue using this application.
         </noscript>
-        {process.env.NODE_ENV === "production" && <Analytics />}
+        <CustomAnalytics />
       </body>
     </html>
   );
